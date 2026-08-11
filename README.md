@@ -221,3 +221,30 @@ less severe than the level is left out.
 
 So `--log-level info` keeps debug messages out of all four, and `--log-level-events info`
 keeps them off the event stream alone. The defaults log as the worker did before the options.
+
+GHC server
+==========
+
+The package `ghc-server` provides two executables that allow testing the worker in server mode without a Buck build from
+the CLI.
+The executable `ghc-server` starts the worker's gRPC server, while `ghc-client` sends requests in a custom format:
+
+```
+$ nix run .#ghc-server -- path/to/project &
+$ nix run .#ghc-client -- path/to/project unit1:metadata unit1:modules
+$ nix run .#ghc-client -- path/to/project unit2 unit3:Module3
+```
+
+Units are configured with JSON files in their directory:
+
+```
+$ ls path/to/project/unit2
+Module2.hs unit.json
+$ cat path/to/project/unit2/unit.json
+{
+  "deps": ["unit1"],
+  "args": ["-package", "base"]
+}
+```
+
+You can run the flake app `.#test-server` to see an example build.
