@@ -1,4 +1,4 @@
-{-# LANGUAGE ViewPatterns, CPP, OverloadedStrings, PatternSynonyms #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 module Internal.Compile.Make where
 
@@ -35,12 +35,14 @@ import GHC.Utils.Outputable (ppr, showPprUnsafe, text, (<+>))
 import GHC.Utils.Panic (throwGhcExceptionIO)
 import GHC.Utils.TmpFs (TmpFs, cleanCurrentModuleTempFiles, keepCurrentModuleTempFiles)
 import Internal.Compat.GHC914 (hscModuleGraph)
+import Internal.Compile.Phase (withPhaseEvents)
 import Internal.Debug (pprModuleFull)
 import Internal.DynFlags (mkTargetAsInterpreted)
 import Internal.Error (eitherMessages, noteGhc)
 import Internal.Log (logTimedD)
 import Internal.State.ExtraLibs (initializePlugins, prepareLoader, withLibraryLoading)
 import System.OsPath.Extra (fromOsPath)
+import Types.Api (Events)
 import Types.Env (Env (..))
 import Types.Log (Logger (..))
 import Types.State (WorkerState (..))
@@ -160,9 +162,10 @@ compileModuleWithDepsInHpt ::
   Logger ->
   MVar WorkerState ->
   FixedNodeFlags ->
+  Events ->
   TargetSpec ->
   Ghc (Maybe ModIface)
-compileModuleWithDepsInHpt logger stateVar fixedNodeFlags target =
+compileModuleWithDepsInHpt logger stateVar fixedNodeFlags events target =
   logTimedD logger "Compiling" do
     initializePlugins stateVar
     hsc_env <- getSession
@@ -173,7 +176,7 @@ compileModuleWithDepsInHpt logger stateVar fixedNodeFlags target =
         _ -> hsc_env
       -- The module's own flags may name a plugin.
       prepareLoader stateVar hsc_env' summary.ms_hspp_opts
-      result <- compileOne hsc_env' (forceRecomp summary) 1 100000 Nothing (HomeModLinkable Nothing Nothing)
+      result <- compileOne (withPhaseEvents events target hsc_env') (forceRecomp summary) 1 100000 Nothing (HomeModLinkable Nothing Nothing)
       cleanCurrentModuleTempFilesMaybe (hsc_logger hsc_env') (hsc_tmpfs hsc_env') summary.ms_hspp_opts
       pure result
     liftIO $ hscInsertHPT hmi hsc_env

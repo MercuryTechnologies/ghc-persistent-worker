@@ -108,7 +108,7 @@ dispatch hooks env args =
 
     compileModule target = do
       fixedNodeFlags <- liftIO (readFixedNodeFlags env)
-      compileModuleWithDepsInHpt env.log env.state fixedNodeFlags target
+      compileModuleWithDepsInHpt env.log env.state fixedNodeFlags hooks.events target
 
     withTarget f (target :: TargetSpec) =
       reifyGhc $ \session -> do
