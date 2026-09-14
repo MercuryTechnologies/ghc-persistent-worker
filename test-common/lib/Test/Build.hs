@@ -143,7 +143,7 @@ metadataArgs env GenUnit {key, modules, depUnits} =
 
     allExtDeps = fold [m.extDeps | m <- modules]
 
-    extDepDbArgs = concatMap (\db -> ["-package-db", db]) env.extDepDbs
+    extDepDbArgs = concatMap (\db -> ["-package-db", fromOsPath db]) env.extDepDbs
 
     extDepPkgArgs = concatMap (\ i -> ["-package", extDepName i]) (Set.toList allExtDeps)
 
