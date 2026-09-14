@@ -105,3 +105,34 @@ library
     text,
     time,
     transformers
+
+test-suite ghc-server-test
+  import: all
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs: test
+  ghc-options: -threaded "-with-rtsopts=-K512M -I5 -A128M -T -N"
+  other-modules:
+    Test.BuildTest
+    Test.CabalTest
+    Test.CacheTest
+    Test.ScheduleTest
+    Test.SchedulerTest
+  build-depends:
+    aeson,
+    async,
+    buck-worker-internal,
+    buck-worker-types,
+    bytestring,
+    containers,
+    directory,
+    filepath,
+    ghc,
+    ghc-server,
+    ghc-worker,
+    ghc-worker-test-common,
+    hedgehog,
+    tasty >= 1.5,
+    tasty-hedgehog,
+    temporary,
+    text

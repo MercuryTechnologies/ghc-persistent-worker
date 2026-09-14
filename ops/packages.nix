@@ -364,6 +364,40 @@
         ];
       };
 
+      tests.ghc-server-test = {
+        dependencies = [
+          "aeson"
+          "async"
+          "buck-worker-internal"
+          "buck-worker-types"
+          "bytestring"
+          "containers"
+          "directory"
+          "filepath"
+          "ghc"
+          "ghc-compact"
+          "ghc-server"
+          "ghc-worker"
+          "ghc-worker-test-common"
+          "hedgehog"
+          "process"
+          "tasty"
+          "tasty-hedgehog"
+          "temporary"
+          "text"
+          "typed-process"
+          "unix"
+        ];
+        source-dirs = "test";
+        component = {
+          default-extensions = ["NoFieldSelectors"];
+          ghc-options = [
+            "-threaded"
+            "-rtsopts"
+            ''"-with-rtsopts=-K512M -I5 -A128M -T -N"''
+          ];
+        };
+      };
 
     };
 
