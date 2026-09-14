@@ -44,6 +44,7 @@ library
   ghc-options: -O2
   hs-source-dirs: lib
   exposed-modules:
+    GhcServer.Build
     GhcServer.Build.Classify
     GhcServer.Build.Compile
     GhcServer.Build.Diff
