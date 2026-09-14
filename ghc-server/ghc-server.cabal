@@ -71,6 +71,7 @@ library
     GhcServer.Log
     GhcServer.Path
     GhcServer.Project
+    GhcServer.Run
   build-depends:
     aeson,
     async,
