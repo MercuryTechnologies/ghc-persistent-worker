@@ -46,6 +46,7 @@ library
   exposed-modules:
     GhcServer.Build.Diff
     GhcServer.Build.Schedule
+    GhcServer.Data.BuildEnv
     GhcServer.Data.BuildCache
     GhcServer.Data.BuildEvent
     GhcServer.Data.Config
