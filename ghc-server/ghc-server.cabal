@@ -50,6 +50,7 @@ library
     GhcServer.Build.Execute
     GhcServer.Build.Main
     GhcServer.Build.Metadata
+    GhcServer.Build.Propagate
     GhcServer.Build.Schedule
     GhcServer.Build.TopEnv
     GhcServer.Cabal.ExtDeps
