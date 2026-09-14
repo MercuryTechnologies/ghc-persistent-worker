@@ -364,6 +364,14 @@
         ];
       };
 
+      executables.ghc-server = {
+        source-dirs = "app/ghc-server";
+      };
+
+      executables.ghc-client = {
+        source-dirs = "app/ghc-client";
+      };
+
       tests.ghc-server-test = {
         dependencies = [
           "aeson"

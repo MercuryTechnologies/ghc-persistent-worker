@@ -106,6 +106,22 @@ library
     time,
     transformers
 
+executable ghc-server
+  import: all
+  main-is: Main.hs
+  hs-source-dirs: app/ghc-server
+  ghc-options: -O2 -threaded "-with-rtsopts=-K512M -I5 -A128M -T -N"
+  build-depends:
+    ghc-server
+
+executable ghc-client
+  import: all
+  main-is: Main.hs
+  hs-source-dirs: app/ghc-client
+  ghc-options: -O2 -threaded "-with-rtsopts=-K512M -I5 -A128M -T -N"
+  build-depends:
+    ghc-server
+
 test-suite ghc-server-test
   import: all
   type: exitcode-stdio-1.0
