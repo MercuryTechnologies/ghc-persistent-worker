@@ -84,7 +84,7 @@ import Test.Data.Project (
   ModuleSource (..),
   )
 import Test.Data.ProjectBuild (ProjectBuild (..), RebuildSet (..), ResumePlan (..), scheduleKeys)
-import Test.Data.Scheduler (RequestFailure (..))
+import Test.Data.Schedule (RequestFailure (..))
 import Test.Env (newResumeSessionEnv, newSessionEnv, withTestEnv)
 import Test.Gen.ProjectBuild (metaTask, moduleTask, sortSchedule)
 import Test.Path (cachedUnitPath, moduleSourcePath, unitTmpDir)

@@ -32,6 +32,7 @@ haskell_library(
         "//haskell:lens",
         "//haskell:monad-control",
         "//haskell:mtl",
+        "//haskell:stm",
         "//haskell:tasty",
         "//haskell:tasty-hedgehog",
         "//haskell:temporary",
