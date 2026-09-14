@@ -53,6 +53,7 @@ library
     GhcServer.Data.UnitConfig
     GhcServer.Log
     GhcServer.Path
+    GhcServer.Project
   build-depends:
     aeson,
     async,
