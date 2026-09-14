@@ -45,6 +45,7 @@ library
   hs-source-dirs: lib
   exposed-modules:
     GhcServer.Build.Classify
+    GhcServer.Build.Compile
     GhcServer.Build.Diff
     GhcServer.Build.Schedule
     GhcServer.Data.BuildEnv
