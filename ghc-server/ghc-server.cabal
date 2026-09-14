@@ -47,6 +47,8 @@ library
     GhcServer.Build.Classify
     GhcServer.Build.Compile
     GhcServer.Build.Diff
+    GhcServer.Build.Execute
+    GhcServer.Build.Main
     GhcServer.Build.Schedule
     GhcServer.Build.TopEnv
     GhcServer.Data.BuildEnv
