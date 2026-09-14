@@ -51,6 +51,7 @@ library
     GhcServer.Build.Main
     GhcServer.Build.Schedule
     GhcServer.Build.TopEnv
+    GhcServer.Cabal.ExtDeps
     GhcServer.Data.BuildEnv
     GhcServer.Data.BuildCache
     GhcServer.Data.BuildEvent
