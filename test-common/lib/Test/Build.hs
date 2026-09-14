@@ -129,6 +129,8 @@ metadataArgs env GenUnit {key, modules, depUnits} =
     ghcOptions = staticMetaArgs ++ extDepDbArgs ++ thArgs ++ extDepPkgArgs ++ metaArgs ++ unitDepArgs ++ srcFiles
   }
   where
+    srcFiles = [fromOsPath (env.sourceDir </> moduleSourcePath gm.key) | gm <- modules]
+
     metaArgs = [
       "-this-unit-id", unitName key,
       "-dep-json=" ++ fromOsPath (sessionTmpDir </> [osp|dep.json|]),
@@ -143,13 +145,11 @@ metadataArgs env GenUnit {key, modules, depUnits} =
 
     allExtDeps = fold [m.extDeps | m <- modules]
 
-    extDepDbArgs = concatMap (\db -> ["-package-db", fromOsPath db]) env.extDepDbs
+    extDepDbArgs = concatMap (\ db -> ["-package-db", fromOsPath db]) env.extDepDbs
 
     extDepPkgArgs = concatMap (\ i -> ["-package", extDepName i]) (Set.toList allExtDeps)
 
     unitDepArgs = concatMap (\ d -> ["-package-id", unitName d]) depUnits
-
-    srcFiles = [fromOsPath (env.sourceDir </> moduleSourcePath gm.key) | gm <- modules]
 
     sessionTmpDir = env.tempDir </> unitTmpDir key
 
