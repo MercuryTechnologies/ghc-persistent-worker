@@ -53,6 +53,7 @@ library
     GhcServer.Build.Propagate
     GhcServer.Build.Schedule
     GhcServer.Build.TopEnv
+    GhcServer.Cabal
     GhcServer.Cabal.ExtDeps
     GhcServer.Data.BuildEnv
     GhcServer.Data.BuildCache
