@@ -46,6 +46,7 @@ library
   exposed-modules:
     GhcServer.Data.BuildCache
     GhcServer.Data.BuildEvent
+    GhcServer.Data.Config
     GhcServer.Data.Request
     GhcServer.Data.Unit
     GhcServer.Data.UnitConfig
