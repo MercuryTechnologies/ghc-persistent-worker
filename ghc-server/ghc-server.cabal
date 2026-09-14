@@ -45,6 +45,7 @@ library
   hs-source-dirs: lib
   exposed-modules:
     GhcServer.Data.BuildCache
+    GhcServer.Data.BuildEvent
     GhcServer.Data.Request
     GhcServer.Data.Unit
     GhcServer.Data.UnitConfig
