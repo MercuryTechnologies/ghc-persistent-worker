@@ -14,6 +14,7 @@ import qualified GHC
 import GHC.Generics (Generic)
 import GHC.Unit (Module, UnitId, mkModuleName, moduleName, moduleNameString, moduleUnitId, stringToUnitId, unitIdString)
 import Types.FeatureFlags (Feature)
+import Types.Settings (Settings)
 import qualified Types.Target as Worker
 import Types.Target (ModuleTarget (..), TargetSpec, UnitTarget (..))
 
@@ -268,12 +269,18 @@ data Event =
     requestId :: RequestId
   }
   |
+  -- | The project structure at the point when a client connects.
+  ProjectStructure { units :: [UnitSummary], settings :: Settings }
+  |
   LogMessage {
     category :: Text,
     level :: Text,
     message :: Text,
     time :: Pico
   }
+  |
+  -- | Indicates that all scheduled tasks have concluded.
+  RequestCompleted { statusMessage :: Text }
   |
   -- | Periodic status of a running executor.
   ExecutorUpdate {

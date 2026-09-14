@@ -66,6 +66,7 @@ library
     GhcServer.Data.Unit
     GhcServer.Data.UnitConfig
     GhcServer.Cache
+    GhcServer.Grpc
     GhcServer.Handler
     GhcServer.Log
     GhcServer.Path
