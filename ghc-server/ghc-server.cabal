@@ -51,6 +51,7 @@ library
     GhcServer.Data.Request
     GhcServer.Data.Unit
     GhcServer.Data.UnitConfig
+    GhcServer.Cache
     GhcServer.Log
     GhcServer.Path
     GhcServer.Project
