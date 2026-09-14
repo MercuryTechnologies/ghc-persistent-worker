@@ -45,6 +45,7 @@ library
   hs-source-dirs: lib
   exposed-modules:
     GhcServer.Data.Unit
+    GhcServer.Data.UnitConfig
     GhcServer.Path
   build-depends:
     aeson,
