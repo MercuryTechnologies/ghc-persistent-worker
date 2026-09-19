@@ -3,8 +3,7 @@
 module GhcWorker.GhcHandler where
 
 import Common.Grpc (GrpcHandler (..))
-import Control.Concurrent (MVar)
-import Control.Concurrent.MVar (readMVar)
+import Control.Concurrent (MVar, readMVar)
 import Control.Exception (throwIO, try)
 #ifdef __DEBUG__
 import Control.Monad (when)
@@ -158,14 +157,14 @@ processResult hooks logger _stateVar result = do
 ghcHandler ::
   -- | first req lock hack
   MVar WorkerState ->
-  Settings ->
   Maybe TraceId ->
   InstrumentedHandler
-ghcHandler state settings traceId =
+ghcHandler state traceId =
   InstrumentedHandler \ hooks -> GrpcHandler \ commandEnv argv -> do
     log <- newLogger <$> newLog traceId
     result <- try do
       buckArgs <- either parseError pure (parseBuckArgs commandEnv argv)
+      settings <- (.settings) <$> readMVar state
       args <- toGhcArgs buckArgs (Just settings)
       log.debug (unlines (coerce argv))
       let env = Env {log, state, args = args}

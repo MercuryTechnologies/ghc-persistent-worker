@@ -98,12 +98,12 @@ createMethods ::
   IO (Methods IO (ProtobufMethodsOf Worker))
 createMethods settings state status traceId = do
   instrChan <- if featureOn FeatureInstrument settings then Just <$> newChan else pure Nothing
-  pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state settings traceId) status state instrChan))
+  pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state traceId) status state instrChan))
 
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
 runWorker :: CliOptions -> IO ()
 runWorker CliOptions {serve, settings} = do
-  state <- newState
+  state <- newState settings
   status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
   methods <- createMethods settings state status traceId
   runCentralGhcSpawned methods serve

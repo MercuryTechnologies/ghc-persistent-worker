@@ -188,17 +188,18 @@ computeMetadata env = do
       dflags <- getSessionDynFlags
       for_ env.args.cachedBuildPlans \ bp ->
         withSession \ hsc_env ->
-          liftIO $ modifyMVar env.state \ state -> loadCachedDepUnits env.log dflags bp env.args.settings (state, hsc_env)
+          liftIO $ modifyMVar env.state \ state -> loadCachedDepUnits env.log dflags bp (state, hsc_env)
       pure (Just ())
     logTimed env.log "Computing module graph" do
       MaybeT $ runSession env $ withDynFlags \ dflags srcs -> do
         (unit, staticUnits) <- prepareSession dflags
         let target = TargetUnit (UnitTarget unit)
         liftIO $ env.log.setTarget target
+        settings <- (.settings) <$> liftIO (readMVar env.state)
         module_graph <- writeMetadata env.args staticUnits (fst <$> srcs)
         liftIO do
-          unless (transientUnit env) $
-            updateMakeStateVar env.state (storeModuleGraph (featureOn FeatureIncrModGraph env.args.settings) module_graph)
+          unless (transientUnit env) do
+            updateMakeStateVar env.state (storeModuleGraph (featureOn FeatureIncrModGraph settings) module_graph)
           for_ dflags.stubDir \ stubdir -> do
             env.log.debug ("Creating stubdir: " ++ stubdir)
             createDirectoryIfMissing False stubdir

@@ -6,7 +6,7 @@ import System.OsPath.Extra (decodeUtf, encodeUtf)
 import Test.Data.Env (SessionEnv (..), TestEnv (..))
 import Test.Run (mkEnv)
 import Test.Tasty (TestTree, withResource)
-import Types.Args (emptyArgs)
+import Types.Args (Args (..), emptyArgs)
 
 -- | Create a new environment for a build test run consisting of two builds.
 --
@@ -17,11 +17,11 @@ import Types.Args (emptyArgs)
 -- Create an empty worker state, shared only across tasks within one build.
 -- This is discarded and recreated when the second build is started, in 'newResumeSessionEnv'.
 newSessionEnv :: TestEnv -> IO SessionEnv
-newSessionEnv shared@TestEnv {rootDir} = do
+newSessionEnv shared@TestEnv {rootDir, baseArgs} = do
   rootDirFp <- decodeUtf rootDir
   sourceDir <- encodeUtf =<< createTempDirectory rootDirFp "src"
   tempDir <- encodeUtf =<< createTempDirectory rootDirFp "tmp"
-  (env, _) <- mkEnv
+  (env, _) <- mkEnv baseArgs.settings
   pure SessionEnv {shared, sourceDir, tempDir, env, extDepDbs = [], extDeps = mempty}
 
 -- | Reuses the previous session's @srcDir@ and @tmpDir@ (preserving written sources and artifacts) but creates a fresh
@@ -30,7 +30,7 @@ newSessionEnv shared@TestEnv {rootDir} = do
 -- Some of the artifacts are deleted by @BuildSystem@, representing an action performed by Buck.
 newResumeSessionEnv :: SessionEnv -> IO SessionEnv
 newResumeSessionEnv prev = do
-  (env, _) <- mkEnv
+  (env, _) <- mkEnv prev.shared.baseArgs.settings
   pure prev {env, extDepDbs = [], extDeps = mempty}
 
 acquireTestEnv :: IO TestEnv

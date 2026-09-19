@@ -18,15 +18,10 @@ import System.OsPath.Extra (toOsPath)
 import Types.Settings (Settings (..))
 import Types.Log (Logger (..))
 import Types.State (BinPath (..), WorkerState (..))
-import Types.State.Make (
-  EModuleGraph (..),
-  MakeState (..),
-  emptyEModuleGraph,
-  emptyLibLoadState,
-  )
+import Types.State.Make (EModuleGraph (..), MakeState (..), emptyEModuleGraph, emptyLibLoadState)
 
-newState :: IO (MVar WorkerState)
-newState = do
+newState :: Settings -> IO (MVar WorkerState)
+newState settings = do
   initialPath <- lookupEnv "PATH"
   unitIndex <- newUnitIndex
   let bcoLoadState = M.empty
@@ -36,6 +31,7 @@ newState = do
       extra = mempty
     },
     baseSession = Nothing,
+    settings,
     make = MakeState {
       moduleGraphState = emptyEModuleGraph,
       moduleGraphNodes = M.empty,
@@ -70,12 +66,11 @@ updateMakeStateVar var f = modifyMakeState var (\ s -> pure (f s, ()))
 -- least-recently-used lazily-loaded bytecode entries exceeding the configured size limit.
 withState ::
   Logger ->
-  Settings ->
   MVar WorkerState ->
   ((WorkerState, HscEnv) -> IO (WorkerState, HscEnv)) ->
   Ghc a ->
   Ghc a
-withState logger settings stateVar setup prog = do
+withState logger stateVar setup prog = do
   modifySessionM restore
   prog <* withSession store
   where
@@ -87,7 +82,7 @@ withState logger settings stateVar setup prog = do
     store hsc_env =
       liftIO $ modifyMVar_ stateVar \ state -> do
         make0 <- Make.storeState logger hsc_env state.make
-        make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) settings.lazyByteCodeCacheLimit
+        make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) state.settings.lazyByteCodeCacheLimit
         pure state {make = make1}
 
 dumpState ::

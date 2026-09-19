@@ -1,6 +1,6 @@
 module Test.Bytecode where
 
-import Control.Concurrent.MVar (readMVar)
+import Control.Concurrent.MVar (modifyMVar_, readMVar)
 import Control.Monad.IO.Class (liftIO)
 import Data.Functor ((<&>))
 import Data.List (isPrefixOf)
@@ -22,6 +22,7 @@ import Types.Args (Args (..))
 import Types.Env (Env (..))
 import Types.FeatureFlags (Feature (..))
 import Types.Settings (Settings (..), setFeature)
+import qualified Types.State as State
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
 
@@ -33,13 +34,11 @@ enableLazyByteCode testEnv =
     }
   }
 
-enableByteCodeCacheLimit :: Int -> TestEnv -> TestEnv
-enableByteCodeCacheLimit limit testEnv =
-  testEnv {
-    baseArgs = testEnv.baseArgs {
-      Args.settings = testEnv.baseArgs.settings {lazyByteCodeCacheLimit = Just limit}
-    }
-  }
+-- | Update the bytecode cache size limit in 'WorkerState.settings'.
+setByteCodeCacheLimit :: Int -> Env -> IO ()
+setByteCodeCacheLimit limit env =
+  modifyMVar_ env.state \ state ->
+    pure state {State.settings = state.settings {lazyByteCodeCacheLimit = Just limit}}
 
 envLoader :: Env -> IO (Maybe Loader)
 envLoader env = do

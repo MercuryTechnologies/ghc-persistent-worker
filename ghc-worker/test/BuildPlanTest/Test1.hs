@@ -34,6 +34,7 @@ import Types.Args (Args (..), BuildPlanField (..), buildPlanAll, emptyArgs)
 import Types.BuildPlan (BuildPlan (..), BuildPlanJson (..), BuildPlanSchema (..))
 import Types.CachedDeps (CachedModule (..), JsonFs (..))
 import Types.Imports (Import (..), ImportLevel (..), ImportUnit (..), Imports, singleImport)
+import Types.Settings (defaultSettings)
 
 jmn :: String -> JsonFs ModuleName
 jmn = JsonFs . mkModuleName
@@ -203,7 +204,7 @@ test_buildPlan_make =
     unitTest "build plan JSON with persistent state" do
       tmp <- liftIO tmpResource
       writeDummies tmp unit2Spec
-      state <- liftIO $ newState
+      state <- liftIO $ newState defaultSettings
       testUnit1 tmp state
       testUnit2 tmp state
   where

@@ -7,14 +7,16 @@ import qualified Data.Set as Set
 import GHC.Unit.Types (Module)
 import GHC.Utils.Outputable (showPprUnsafe)
 import Hedgehog (TestT, annotate, assert, failure, (===))
+import Numeric.Natural (Natural)
 import Test.Build (compileTarget, metadataArgs, runCompile, runMetadata)
-import Test.Bytecode (enableByteCodeCacheLimit, enableLazyByteCode, loadedBcos)
+import Test.Bytecode (enableLazyByteCode, loadedBcos, setByteCodeCacheLimit)
 import Test.Data.Env (SessionEnv (..), TestEnv (..))
 import Test.Data.Project (BuildModule (..), GenUnit (..), ModuleKey (..), ModuleSource (..))
 import Test.Env (newSessionEnv, withTestEnv)
 import Test.Run (unitTest)
 import Test.Source (writeProjectSources)
 import Test.Tasty (TestTree)
+import Types.Args (Args)
 import Types.Env (Env (..))
 import Types.State (WorkerState (..))
 import Types.State.Make (BcoCacheEntry (..), MakeState (..))
@@ -47,24 +49,23 @@ allModules =
 moduleFor :: ModuleKey -> Module
 moduleFor key = (compileTarget key).module_
 
+plainArgs :: SessionEnv -> ModuleKey -> (Args, Set.Set Natural)
+plainArgs sessionEnv _ = (sessionEnv.shared.baseArgs, mempty)
+
 buildUpToB :: SessionEnv -> IO ()
 buildUpToB sessionEnv = do
   writeProjectSources sessionEnv.sourceDir allModules
   _ <- runMetadata sessionEnv (metadataArgs sessionEnv) unit0
-  _ <- runCompile sessionEnv plainArgs keyA
+  _ <- runCompile sessionEnv (plainArgs sessionEnv) keyA
   _ <- runMetadata sessionEnv (metadataArgs sessionEnv) unit1
-  _ <- runCompile sessionEnv plainArgs keyB
+  _ <- runCompile sessionEnv (plainArgs sessionEnv) keyB
   pure ()
-  where
-    plainArgs _ = (sessionEnv.shared.baseArgs, mempty)
 
 buildUpToC :: SessionEnv -> IO ()
 buildUpToC sessionEnv = do
   buildUpToB sessionEnv
-  _ <- runCompile sessionEnv plainArgs keyC
+  _ <- runCompile sessionEnv (plainArgs sessionEnv) keyC
   pure ()
-  where
-    plainArgs _ = (sessionEnv.shared.baseArgs, mempty)
 
 sizeOfA :: Env -> TestT IO Int
 sizeOfA env = do
@@ -82,11 +83,11 @@ test_evictBySize =
       testEnv <- liftIO getTestEnv
       sessionEnv <- liftIO (newSessionEnv (enableLazyByteCode testEnv))
       liftIO (buildUpToB sessionEnv)
-      _ <- liftIO (runCompile sessionEnv (const (sessionEnv.shared.baseArgs, mempty)) keyC)
+      _ <- liftIO (runCompile sessionEnv (plainArgs sessionEnv) keyC)
 
       limit <- sizeOfA sessionEnv.env
-      let args = (enableByteCodeCacheLimit limit sessionEnv.shared).baseArgs
-      _ <- liftIO $ runCompile sessionEnv (\ _ -> (args, mempty)) keyD
+      liftIO (setByteCodeCacheLimit limit sessionEnv.env)
+      _ <- liftIO $ runCompile sessionEnv (plainArgs sessionEnv) keyD
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
       [showPprUnsafe (moduleFor keyB)] === (showPprUnsafe <$> Map.keys make.bcoCache)
@@ -112,8 +113,8 @@ test_touchNoEviction =
       sessionEnv <- liftIO (newSessionEnv (enableLazyByteCode testEnv))
 
       liftIO $ buildUpToB sessionEnv
-      let args = (enableByteCodeCacheLimit 1000000 sessionEnv.shared).baseArgs
-      _ <- liftIO $ runCompile sessionEnv (\ _ -> (args, mempty)) keyC
+      liftIO (setByteCodeCacheLimit 1000000 sessionEnv.env)
+      _ <- liftIO $ runCompile sessionEnv (plainArgs sessionEnv) keyC
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
 

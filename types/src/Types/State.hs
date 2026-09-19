@@ -5,6 +5,7 @@ import Data.Set (Set)
 import GHC (HscEnv)
 import System.OsPath (OsPath)
 import Types.Grpc (CommandEnv, RequestArgs)
+import Types.Settings (Settings)
 import Types.State.Make (MakeState (..))
 import Types.Target (TargetSpec)
 
@@ -20,5 +21,8 @@ data WorkerState =
     path :: BinPath,
     baseSession :: Maybe HscEnv,
     make :: MakeState,
-    targetArgs :: Map TargetSpec (CommandEnv, RequestArgs)
+    targetArgs :: Map TargetSpec (CommandEnv, RequestArgs),
+
+    -- | Settings, allowed to be changed at runtime through API requests.
+    settings :: Settings
   }
