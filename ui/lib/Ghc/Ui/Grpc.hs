@@ -5,7 +5,7 @@ import BuckWorkerProto (Worker)
 import Control.Concurrent (forkIO)
 import Control.Exception (SomeException, try)
 import Control.Monad (void)
-import Data.Aeson (eitherDecodeStrict, encode)
+import Data.Aeson (FromJSON, ToJSON, eitherDecodeStrict, encode)
 import Data.ByteString (toStrict)
 import qualified Data.Text as Text
 import Ghc.Ui.Data.Main (MainEvent (..))
@@ -17,15 +17,15 @@ import Network.GRPC.Client (Connection, rpc)
 import Network.GRPC.Client.StreamType.IO (nonStreaming)
 import Network.GRPC.Common.Protobuf (Protobuf, defMessage, (&), (.~))
 import Proto.Worker_Fields qualified as Fields
-import Types.Api (ApiRequest (..), ApiResponse (..), Target, TaskKind (..), TaskTrigger (..))
+import Types.Api (ApiRequest (..), ApiResponse (..), SomeApiRequest (..), Target, TaskKind (..), TaskTrigger (..))
 
 -- | Send a request to the worker's @Api@ method and decode the response.
 -- A failed call, or a response that does not decode, is returned as 'ApiFailure'.
-apiRequest :: Connection -> ApiRequest -> IO ApiResponse
+apiRequest :: (ToJSON a, FromJSON a) => Connection -> ApiRequest a -> IO (ApiResponse a)
 apiRequest conn request = do
   result <- try @SomeException $
     nonStreaming conn (rpc @(Protobuf Worker "api")) $
-      defMessage & Fields.payload .~ toStrict (encode request)
+      defMessage & Fields.payload .~ toStrict (encode (SomeApiRequest request))
   pure case result of
     Left err -> ApiFailure ("api: " <> Text.pack (show err))
     Right response ->
@@ -36,7 +36,7 @@ triggerRebuild :: BChan MainEvent -> Session.Id -> WorkerId -> Connection -> Tar
 triggerRebuild chan sid wid conn target =
   void $ forkIO do
     apiRequest conn (TriggerTask TaskTrigger {target, task = Build {rebuild = True}}) >>= \case
-      ApiSuccess -> pure ()
+      ApiSuccess {} -> pure ()
       ApiFailure {message} ->
         writeBChan chan $ SessionSelectorEvent $ Sessions.Session sid $ Session.RebuildFailed wid target message
 
