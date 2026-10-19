@@ -35,7 +35,7 @@ import GHC.Utils.Outputable (ppr, showPprUnsafe, text, (<+>))
 import GHC.Utils.Panic (throwGhcExceptionIO)
 import GHC.Utils.TmpFs (TmpFs, cleanCurrentModuleTempFiles, keepCurrentModuleTempFiles)
 import Internal.Compat.GHC914 (hscModuleGraph)
-import Internal.Compile.Phase (withPhaseEvents)
+import Internal.Compile.Phase (withPhaseEvents, withTaskEvents)
 import Internal.Debug (pprModuleFull)
 import Internal.DynFlags (mkTargetAsInterpreted)
 import Internal.Error (eitherMessages, noteGhc)
@@ -169,7 +169,7 @@ compileModuleWithDepsInHpt logger stateVar fixedNodeFlags events target =
   logTimedD logger "Compiling" do
     initializePlugins stateVar
     hsc_env <- getSession
-    hmi <- liftIO do
+    hmi <- liftIO $ withTaskEvents logger events target do
       summary <- ensureSummary logger fixedNodeFlags hsc_env target
       hsc_env' <- withLibraryLoading stateVar case target of
         TargetModuleInterp _ -> mkTargetAsInterpreted (ms_mod summary) hsc_env
