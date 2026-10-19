@@ -3,7 +3,7 @@ module GhcWorker.Grpc where
 import BuckWorkerProto ()
 import Common.Grpc (GrpcHandler, execute, workerMethods)
 import Control.Concurrent.Chan (Chan, dupChan, readChan)
-import Control.Concurrent.MVar (MVar, readMVar)
+import Control.Concurrent.MVar (MVar, modifyMVar_, readMVar)
 import Control.Monad (forever)
 import Data.Aeson (eitherDecodeStrict, encode)
 import Data.Binary qualified as Binary
@@ -18,14 +18,10 @@ import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
 import Network.GRPC.Server.StreamType (Methods (..))
 import Proto.Worker (Encoded, Worker)
 import Proto.Worker_Fields qualified as Fields
-import Types.Api (
-  ApiRequest (..),
-  ApiResponse (..),
-  Event (..),
-  SomeApiRequest (..),
-  TaskKind (..),
-  TaskTrigger (..),
-  )
+import Types.Api (ApiRequest (..), ApiResponse (..), Event (..), SomeApiRequest (..), TaskKind (..), TaskTrigger (..))
+import Types.FeatureFlags (Feature (..))
+import Types.Settings (toggleFlag)
+import qualified Types.State as State
 import Types.State (WorkerState (..))
 
 -- | Fetch statistics about the current state of the RTS for instrumentation.
@@ -70,16 +66,26 @@ triggerTask = \case
   TaskTrigger {task = Execute} ->
     pure (ApiFailure "Cannot trigger execute")
 
--- | Dispatch a single decoded 'ApiRequest' to the appropriate handler.
--- The worker doesn't support any requests yet.
-apiRequest :: ApiRequest a -> IO (ApiResponse a)
-apiRequest = \case
+-- | Toggle a 'Feature' in 'WorkerState'.
+toggleFeature :: MVar WorkerState -> Feature -> IO ()
+toggleFeature stateVar feature =
+  modifyMVar_ stateVar \ state -> pure state {State.settings = toggleFlag feature state.settings}
+
+-- | Dispatch a single decoded 'Command' to the appropriate handler, producing the 'Response'
+-- to be JSON-encoded back into the @Send@ RPC's 'Instr.CommandResponse'.
+apiRequest ::
+  MVar WorkerState ->
+  ApiRequest a ->
+  IO (ApiResponse a)
+apiRequest stateVar = \case
   TriggerTask trigger ->
     triggerTask trigger
   EvictBytecode _ ->
     pure (ApiFailure "Evicting bytecode not supported")
   Clean _ ->
     pure (ApiFailure "Cleaning not supported")
+  ToggleFeature {feature} ->
+    ApiSuccess () <$ toggleFeature stateVar feature
 
 -- | Implementation of the @Api@ method.
 api ::
@@ -100,4 +106,4 @@ ghcMethods ::
   GrpcHandler ->
   Methods IO (ProtobufMethodsOf Worker)
 ghcMethods stateVar chan handler =
-  workerMethods (api apiRequest) (events stateVar chan) (execute handler)
+  workerMethods (api (apiRequest stateVar)) (events stateVar chan) (execute handler)

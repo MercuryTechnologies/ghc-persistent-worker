@@ -11,6 +11,7 @@ import Data.Text (Text, unpack)
 import qualified GHC
 import GHC.Generics (Generic)
 import GHC.Unit (Module, UnitId, mkModuleName, moduleName, moduleNameString, moduleUnitId, stringToUnitId, unitIdString)
+import Types.FeatureFlags (Feature)
 import qualified Types.Target as Worker
 import Types.Target (ModuleTarget (..), TargetSpec, UnitTarget (..))
 
@@ -121,6 +122,8 @@ data ApiRequest a where
   TriggerTask :: { trigger :: TaskTrigger } -> ApiRequest ()
   EvictBytecode :: { target :: Target } -> ApiRequest ()
   Clean :: { target :: Target } -> ApiRequest ()
+  -- | Toggle a 'Feature' in the state.
+  ToggleFeature :: { feature :: Feature } -> ApiRequest ()
 
 deriving stock instance Eq (ApiRequest a)
 deriving stock instance Show (ApiRequest a)
@@ -136,6 +139,8 @@ instance ToJSON SomeApiRequest where
       tagged "EvictBytecode" ["target" .= toJSON target]
     Clean {target} ->
       tagged "Clean" ["target" .= toJSON target]
+    ToggleFeature {feature} ->
+      tagged "ToggleFeature" ["feature" .= toJSON feature]
     where
       tagged (tag :: Text) fields = object $ ("tag" .= tag) : fields
 
@@ -152,6 +157,9 @@ instance FromJSON SomeApiRequest where
         "Clean" -> do
           target <- o .: "target"
           pure (SomeApiRequest Clean {target})
+        "ToggleFeature" -> do
+          feature <- o .: "feature"
+          pure (SomeApiRequest ToggleFeature {feature})
         tag ->
           fail (unpack ("Invalid tag: " <> tag))
 
