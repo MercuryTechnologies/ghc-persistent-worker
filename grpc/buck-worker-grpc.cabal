@@ -28,6 +28,7 @@ library
     Common.Grpc
     Common.Grpc.Exception
     Common.Grpc.Executor.Client
+    Common.Grpc.Executor.Server
   build-depends:
     aeson,
     base ==4.*,
