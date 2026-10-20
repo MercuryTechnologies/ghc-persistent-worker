@@ -104,6 +104,7 @@ library
                       Internal.Evaluation
                       Internal.Evaluation.Result
                       Internal.Evaluation.Run
+                      Internal.Executor.Evaluation
                       Internal.Executor.Status
                       Internal.Executors.Process
                       Internal.Executors.Env

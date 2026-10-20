@@ -5,7 +5,7 @@ import Control.Monad (when)
 import Data.Text (Text, pack)
 import GHC.Utils.Outputable (SDoc, showPprUnsafe)
 import Internal.Log.Handler (logHandler)
-import Types.Log (Log, LogHandler (..), LogLevel (..), Logger (..), defaultLogLevel)
+import Types.Log (Log, LogHandler (..), LogLevel (..), Logger (..), defaultLogLevel, newLog)
 
 -- | Create a 'Logger' that ignores all messages less severe than the given level.
 -- This doesn't apply to the GHC action.
@@ -39,6 +39,10 @@ loggerForLogAtLevel level =
 loggerForLog :: MVar Log -> Logger
 loggerForLog =
   loggerForLogAtLevel defaultLogLevel
+
+newLogger :: IO Logger
+newLogger =
+  loggerForLog <$> newLog Nothing
 
 -- | Render an 'SDoc' for the 'Logger' handlers.
 renderSDoc :: SDoc -> Text
