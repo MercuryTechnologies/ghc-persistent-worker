@@ -99,6 +99,7 @@ library
                       Internal.DynFlags.Update
                       Internal.Env
                       Internal.Error
+                      Internal.Evaluation
                       Internal.Evaluation.Result
                       Internal.Json
                       Internal.Log

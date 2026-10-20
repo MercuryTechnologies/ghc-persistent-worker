@@ -2,8 +2,10 @@
 
 module Internal.Compat.GHC914 where
 
-import GHC (Located, ModIface, ModSummary, ModuleGraph, ModuleName, PkgQual)
+import GHC (DynFlags, InteractiveImport (..), Located, ModIface, ModSummary, Module, ModuleGraph, ModuleName, PkgQual)
+import GHC.Driver.Config (initEvalOpts)
 import GHC.Driver.Env (HscEnv (..))
+import GHCi.Message (EvalOpts)
 import qualified GHC.Driver.Session as GHC
 import GHC.Iface.Syntax (IfaceBindingX, IfaceMaybeRhs, IfaceTopBndrInfo)
 import GHC.LanguageExtensions (Extension)
@@ -16,6 +18,7 @@ import qualified Types.Imports as Imports
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
 import Data.Functor ((<&>))
+import GHC.Driver.Config (EvalStep (..))
 import GHC.Driver.Env (hsc_units)
 import GHC.Driver.Flags (OnOff (..))
 import GHC.Types.Basic (ImportLevel (..))
@@ -124,9 +127,18 @@ externalUnitNodes hsc_env =
           UnitNode (unitDepends info) uid : go (Set.insert uid seen) (unitDepends info <> rest)
         | otherwise -> go (Set.insert uid seen) rest
 
+-- | An interactive context import for a whole module.
+moduleImport :: Module -> InteractiveImport
+moduleImport = IIModule
+
+-- | Evaluation options for running a statement without single-stepping.
+initEvalOptsNoStep :: DynFlags -> EvalOpts
+initEvalOptsNoStep dflags = initEvalOpts dflags EvalStepNone
+
 #else
 
 import Control.Monad (forM)
+import GHC (moduleName)
 import GHC.Unit.Module.Graph (ModuleGraph (..), ModuleGraphNode (..), ModuleNodeInfo (..))
 
 #if defined(MWB)
@@ -200,5 +212,11 @@ impliedXFlags = GHC.impliedXFlags
 -- | GHC 9.10's module graph has no nodes for external units.
 externalUnitNodes :: HscEnv -> [ModuleGraphNode]
 externalUnitNodes _ = []
+
+moduleImport :: Module -> InteractiveImport
+moduleImport = IIModule . moduleName
+
+initEvalOptsNoStep :: DynFlags -> EvalOpts
+initEvalOptsNoStep dflags = initEvalOpts dflags False
 
 #endif
