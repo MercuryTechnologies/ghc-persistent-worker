@@ -20,8 +20,11 @@ haskell_library(
         ["-X" + ext for ext in [default_language] + default_extensions],
     strip_prefix = ["src"],
     deps = [
+        "//haskell:aeson",
         "//haskell:base",
+        "//haskell:bytestring",
         "//haskell:containers",
+        "//haskell:extra",
         "//haskell:grapesy",
         "//haskell:text",
         "//proto:buck-worker-proto",
