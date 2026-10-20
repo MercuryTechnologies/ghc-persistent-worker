@@ -50,6 +50,7 @@ library
     Types.Env
     Types.Evaluation.Hpt
     Types.Evaluation.Report
+    Types.Executor.Protocol
     Types.FeatureFlags
     Types.Imports
     Types.JsonFs
