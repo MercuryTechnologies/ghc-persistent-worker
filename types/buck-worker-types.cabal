@@ -48,6 +48,7 @@ library
     Types.Compat.GHC914
     Types.Either
     Types.Env
+    Types.Evaluation.Report
     Types.FeatureFlags
     Types.Imports
     Types.JsonFs
