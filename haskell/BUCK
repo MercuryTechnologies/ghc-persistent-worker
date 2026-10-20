@@ -41,6 +41,7 @@ load("@toolchains//:haskell_all.bzl", "haskell_toolchain_all")
     "extra",
     "file-io",
     "flatparse",
+    "fsnotify",
     "generic-lens",
     "ghc-paths",
     "grapesy",
