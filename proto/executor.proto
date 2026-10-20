@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package executor;
+
+message Encoded {
+  bytes payload = 1;
+}
+
+message Empty {}
+
+// An executor spawned by the worker for process-isolated bytecode evaluation.
+service Executor {
+  // Evaluate an expression in a module.
+  rpc Evaluate(Encoded) returns (Encoded) {};
+
+  // Event stream.
+  rpc Events(Empty) returns (stream Encoded) {};
+}
