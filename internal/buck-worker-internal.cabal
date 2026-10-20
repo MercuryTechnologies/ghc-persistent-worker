@@ -101,6 +101,7 @@ library
                       Internal.Error
                       Internal.Json
                       Internal.Log
+                      Internal.Memory
                       Internal.Metadata
                       Internal.Metadata.Static
                       Internal.Session
