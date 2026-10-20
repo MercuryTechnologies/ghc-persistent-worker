@@ -25,6 +25,7 @@ haskell_library(
         "//haskell:bytestring",
         "//haskell:containers",
         "//haskell:deepseq",
+        "//haskell:exceptions",
         "//haskell:grapesy",
         "//haskell:lens-family",
         "//haskell:proto-lens",
