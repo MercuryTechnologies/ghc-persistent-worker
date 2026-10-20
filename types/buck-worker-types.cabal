@@ -51,6 +51,7 @@ library
     Types.Evaluation.Hpt
     Types.Evaluation.Report
     Types.Executor.Protocol
+    Types.Executor.Transport
     Types.FeatureFlags
     Types.Imports
     Types.JsonFs
