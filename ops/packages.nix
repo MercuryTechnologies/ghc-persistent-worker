@@ -198,10 +198,12 @@
           "ghc-boot"
           "ghci"
           "hashable"
+          "lens"
           "temporary"
           "text"
           "time"
           "transformers"
+          "typed-process"
         ];
         source-dirs = "src";
         ghc-options = ["-O2"];
