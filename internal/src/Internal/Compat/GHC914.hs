@@ -5,10 +5,13 @@ module Internal.Compat.GHC914 where
 import GHC (DynFlags, InteractiveImport (..), Located, ModIface, ModSummary, Module, ModuleGraph, ModuleName, PkgQual)
 import GHC.Driver.Config (initEvalOpts)
 import GHC.Driver.Env (HscEnv (..))
+import GHC.Driver.Plugins (PluginWithArgs, StaticPlugin (..))
 import GHCi.Message (EvalOpts)
 import qualified GHC.Driver.Session as GHC
-import GHC.Iface.Syntax (IfaceBindingX, IfaceMaybeRhs, IfaceTopBndrInfo)
+import GHC.Iface.Syntax (IfaceBindingX, IfaceImport (..), IfaceMaybeRhs, IfaceTopBndrInfo, ImpIfaceList (..))
 import GHC.LanguageExtensions (Extension)
+import GHC.Tc.Types (ImpUserList (..), ImportUserSpec (..))
+import GHC.Types.Name.Reader (GlobalRdrEnv, forceGlobalRdrEnv, globalRdrEnvLocal)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey)
 import GHC.Unit.Types (UnitId)
 import Data.Set (Set)
@@ -36,7 +39,10 @@ import GHC.Unit.Module.Graph (
   )
 import GHC.Unit.State (UnitState (..), lookupUnitId)
 import GHC.Unit.Types (toUnitId)
-import GHC.Unit.Module.ModIface (IfaceSimplifiedCore (..), set_mi_simplified_core)
+import GHC.Types.Name.Set (nameSetElemsStable)
+import GHC.Types.Avail (sortAvails)
+import GHC.Types.Name.Reader (globalRdrEnvElts, gresToAvailInfo)
+import GHC.Unit.Module.ModIface (IfaceSimplifiedCore (..), IfaceTopEnv (..), set_mi_simplified_core)
 import GHC.Unit.Module.WholeCoreBindings (emptyIfaceForeign)
 
 hscModuleGraph :: HscEnv -> ModuleGraph
@@ -97,6 +103,20 @@ mapMGM f = mgMapM $ \mni -> case mni of
   ModuleNodeCompile ms -> ModuleNodeCompile <$> f ms
   _ -> pure mni
 
+-- | Like @mkIfaceImports@ in 'GHC.Iface.Make', which is not exported.
+mkIfaceImports :: [ImportUserSpec] -> [IfaceImport]
+mkIfaceImports = map \case
+  ImpUserSpec decl ImpUserAll -> IfaceImport decl ImpIfaceAll
+  ImpUserSpec decl (ImpUserExplicit env parents) ->
+    IfaceImport decl (ImpIfaceExplicit (sortAvails env) (nameSetElemsStable parents))
+  ImpUserSpec decl (ImpUserEverythingBut ns) -> IfaceImport decl (ImpIfaceEverythingBut (nameSetElemsStable ns))
+
+ifaceTopEnv :: GlobalRdrEnv -> [IfaceImport] -> IfaceTopEnv
+ifaceTopEnv rdrEnv imports =
+  IfaceTopEnv (sortAvails (gresToAvailInfo (globalRdrEnvElts exports))) imports
+  where
+    exports = forceGlobalRdrEnv (globalRdrEnvLocal rdrEnv)
+
 impliedXFlags :: [(Extension, Bool, Extension)]
 impliedXFlags =
   [compat ext dep | (ext, dep) <- GHC.impliedXFlags]
@@ -135,10 +155,14 @@ moduleImport = IIModule
 initEvalOptsNoStep :: DynFlags -> EvalOpts
 initEvalOptsNoStep dflags = initEvalOpts dflags EvalStepNone
 
+-- | A static plugin that needs no initialisation by the plugin loader.
+mkStaticPlugin :: PluginWithArgs -> StaticPlugin
+mkStaticPlugin plugin = StaticPlugin plugin True
 #else
 
 import Control.Monad (forM)
 import GHC (moduleName)
+import GHC.Unit.Module.ModIface (IfaceTopEnv (..))
 import GHC.Unit.Module.Graph (ModuleGraph (..), ModuleGraphNode (..), ModuleNodeInfo (..))
 
 #if defined(MWB)
@@ -206,6 +230,16 @@ mapMGM f = mgMapM $ \mni -> case mni of
   ModuleNodeCompile ms -> ModuleNodeCompile <$> f ms
   _ -> pure mni
 
+-- | Like @mkIfaceImports@ in 'GHC.Iface.Make', but forcing the environment of explicit import lists.
+mkIfaceImports :: [ImportUserSpec] -> [IfaceImport]
+mkIfaceImports = map \case
+  ImpUserSpec decl ImpUserAll -> IfaceImport decl ImpIfaceAll
+  ImpUserSpec decl (ImpUserExplicit env) -> IfaceImport decl (ImpIfaceExplicit (forceGlobalRdrEnv env))
+  ImpUserSpec decl (ImpUserEverythingBut ns) -> IfaceImport decl (ImpIfaceEverythingBut ns)
+
+ifaceTopEnv :: GlobalRdrEnv -> [IfaceImport] -> Maybe IfaceTopEnv
+ifaceTopEnv rdrEnv imports = Just (IfaceTopEnv (forceGlobalRdrEnv (globalRdrEnvLocal rdrEnv)) imports) 
+
 impliedXFlags :: [(Extension, Bool, Extension)]
 impliedXFlags = GHC.impliedXFlags
 
@@ -215,6 +249,10 @@ externalUnitNodes _ = []
 
 moduleImport :: Module -> InteractiveImport
 moduleImport = IIModule . moduleName
+
+-- | A static plugin that needs no initialisation by the plugin loader.
+mkStaticPlugin :: PluginWithArgs -> StaticPlugin
+mkStaticPlugin = StaticPlugin
 
 initEvalOptsNoStep :: DynFlags -> EvalOpts
 initEvalOptsNoStep dflags = initEvalOpts dflags False
