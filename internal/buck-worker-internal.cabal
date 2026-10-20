@@ -102,6 +102,8 @@ library
                       Internal.Error
                       Internal.Evaluation
                       Internal.Evaluation.Result
+                      Internal.Executors.Process
+                      Internal.Executors.Env
                       Internal.Json
                       Internal.Log
                       Internal.Log.Diagnostic
@@ -136,14 +138,17 @@ library
                       flatparse,
                       filepath,
                       file-io,
+                      generic-lens,
                       ghc,
                       ghc-boot,
                       ghci,
                       hashable,
+                      lens,
                       temporary,
                       text,
                       time,
-                      transformers
+                      transformers,
+                      typed-process
     default-language: GHC2021
     default-extensions:
       BlockArguments,
