@@ -31,6 +31,7 @@ haskell_library(
     strip_prefix = ["src"],
     deps = [
         "//haskell:aeson",
+        "//haskell:async",
         "//haskell:base",
         "//haskell:binary",
         "//haskell:bytestring",
@@ -43,6 +44,7 @@ haskell_library(
         "//haskell:os-string",
         "//haskell:split",
         "//haskell:text",
+        "//haskell:typed-process",
     ],
     visibility = ["PUBLIC"],
     allow_worker = False,

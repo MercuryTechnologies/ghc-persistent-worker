@@ -52,6 +52,7 @@ haskell_library(
         "//haskell:ghc-boot",
         "//haskell:ghci",
         "//haskell:hashable",
+        "//haskell:temporary",
         "//haskell:text",
         "//haskell:time",
         "//haskell:transformers",

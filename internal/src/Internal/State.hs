@@ -4,7 +4,8 @@ module Internal.State where
 
 import Control.Concurrent (readMVar)
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar)
-import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Catch (MonadMask)
+import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Map.Strict qualified as M
 import GHC (Ghc, HscEnv)
 import GHC.Driver.Monad (modifySessionM, withSession)
@@ -13,10 +14,12 @@ import Internal.Cache.Bytecode (evictBcoCache)
 import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
+import System.IO.Temp (withSystemTempDirectory)
 import System.OsPath.Extra (toOsPath)
 import Types.Settings (Settings (..))
 import Types.Log (Logger (..))
 import Types.State (BinPath (..), WorkerState (..))
+import Types.Executors.State (ExecutorsState, newExecutorsState)
 import Types.State.Make (MakeState (..), emptyEModuleGraph, emptyLibLoadState)
 
 newState :: Settings -> IO (MVar WorkerState)
@@ -44,6 +47,16 @@ newState settings = do
       bcoAccessCounter = 0
     }
   }
+
+withExecutorsState ::
+  MonadIO m =>
+  MonadMask m =>
+  (MVar ExecutorsState -> m a) ->
+  m a
+withExecutorsState use =
+  withSystemTempDirectory "ghc-worker" \ tempDir -> do
+    state <- liftIO $ newMVar $ newExecutorsState (toOsPath tempDir)
+    use state
 
 modifyMakeState :: MVar WorkerState -> (MakeState -> IO (MakeState, a)) -> IO a
 modifyMakeState var f =
