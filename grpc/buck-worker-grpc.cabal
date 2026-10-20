@@ -27,10 +27,14 @@ library
   exposed-modules:
     Common.Grpc
     Common.Grpc.Exception
+    Common.Grpc.Executor.Client
   build-depends:
+    aeson,
     base ==4.*,
     buck-worker-proto,
     buck-worker-types,
+    bytestring,
     containers,
+    extra,
     grapesy,
     text
