@@ -35,6 +35,12 @@ newtype ModuleName =
   deriving stock (Eq, Show)
   deriving newtype (IsString, Ord, Binary, FromJSON, ToJSON)
 
+-- | Identifier for an executor (subprocess for bytecode execution).
+newtype ExecutorId =
+  ExecutorId { text :: Text }
+  deriving stock (Eq, Ord, Show)
+  deriving newtype (IsString, Binary, FromJSON, ToJSON)
+
 fromGhcModuleName :: GHC.ModuleName -> ModuleName
 fromGhcModuleName name =
   ModuleName (Text.pack (moduleNameString name))
@@ -122,12 +128,27 @@ memoryUsageZero :: MemoryUsage
 memoryUsageZero =
   MemoryUsage {allocated = 0, live = 0}
 
+-- | Status of an executor, for periodic publishing.
+data ExecutorStatus =
+  ExecutorStatus {
+    -- | Current memory usage.
+    memory :: MemoryUsage,
+    -- | Number of running and queued tasks.
+    activeTasks :: Int
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (Binary, FromJSON, ToJSON)
+
+-- | Describe the action that should be performed for a given target in 'TaskTrigger'.
 data TaskKind =
   Metadata
   |
   Build { rebuild :: Bool }
   |
-  Execute
+  -- | Execute bytecode in eligible modules addressed by the target.
+  --
+  -- If 'executor' is specified, execute in a subprocess.
+  Execute { executor :: Maybe ExecutorId }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
 
@@ -145,6 +166,8 @@ data ApiRequest a where
   Clean :: { target :: Target } -> ApiRequest ()
   -- | Toggle a 'Feature' in the state.
   ToggleFeature :: { feature :: Feature } -> ApiRequest ()
+  -- | Terminate an executor subprocess.
+  TerminateExecutor :: { executor :: ExecutorId } -> ApiRequest ()
 
 deriving stock instance Eq (ApiRequest a)
 deriving stock instance Show (ApiRequest a)
@@ -162,6 +185,8 @@ instance ToJSON SomeApiRequest where
       tagged "Clean" ["target" .= toJSON target]
     ToggleFeature {feature} ->
       tagged "ToggleFeature" ["feature" .= toJSON feature]
+    TerminateExecutor {executor} ->
+      tagged "TerminateExecutor" ["executor" .= toJSON executor]
     where
       tagged (tag :: Text) fields = object $ ("tag" .= tag) : fields
 
@@ -181,6 +206,9 @@ instance FromJSON SomeApiRequest where
         "ToggleFeature" -> do
           feature <- o .: "feature"
           pure (SomeApiRequest ToggleFeature {feature})
+        "TerminateExecutor" -> do
+          executor <- o .: "executor"
+          pure (SomeApiRequest TerminateExecutor {executor})
         tag ->
           fail (unpack ("Invalid tag: " <> tag))
 
@@ -189,7 +217,7 @@ data ApiResponse a =
   |
   ApiFailure { message :: Text }
   deriving stock (Eq, Show, Generic)
-  deriving anyclass (FromJSON, ToJSON)
+  deriving anyclass (FromJSON, ToJSON, Binary)
 
 newtype RequestId =
   RequestId { number :: Int }
@@ -201,6 +229,8 @@ data Event =
   CompileStart {
     target :: Target,
     debuggable :: Bool,
+    -- | For execute tasks, indicate whether the task is run in a subprocess executor.
+    process :: Bool,
     requestId :: RequestId
   }
   |
@@ -208,6 +238,15 @@ data Event =
     target :: Target,
     exitCode :: Int,
     stderr :: String,
+    -- | For execute tasks, contains the return value of the executed function.
+    result :: Maybe String,
+    -- | For execute tasks, indicate whether the task was skipped because the module didn't have a 'main' function.
+    -- When a target containing multiple modules is executed (e.g. a unit), every module sends such an event, because
+    -- the presence of 'main' can only be determined after the task was started.
+    -- This field allows ignoring these events.
+    noMain :: Bool,
+    -- | For execute tasks, contains the maximum memory usage during their runtime.
+    maxMemory :: Maybe MemoryUsage,
     requestId :: RequestId
   }
   |
@@ -235,6 +274,16 @@ data Event =
     message :: Text,
     time :: Pico
   }
+  |
+  -- | Periodic status of a running executor.
+  ExecutorUpdate {
+    executor :: ExecutorId,
+    pid :: Maybe Int,
+    status :: ExecutorStatus
+  }
+  |
+  -- | The executor process has stopped or was terminated.
+  ExecutorGone { executor :: ExecutorId }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary)
 

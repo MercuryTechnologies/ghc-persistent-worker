@@ -202,7 +202,7 @@ computeMetadata events env = do
         liftIO do
           writeIORef started (Just target)
           for_ (targetFromWorkerSpec target) \ uiTarget ->
-            events.publish \ requestId -> CompileStart {target = uiTarget, debuggable = False, requestId}
+            events.publish \ requestId -> CompileStart {target = uiTarget, debuggable = False, process = False, requestId}
         settings <- (.settings) <$> liftIO (readMVar env.state)
         module_graph <- writeMetadata env.args staticUnits (fst <$> srcs)
         liftIO do
@@ -220,6 +220,9 @@ computeMetadata events env = do
           target = uiTarget,
           exitCode = if isJust res then 0 else 1,
           stderr = Text.unpack (Text.unlines logged),
+          result = Nothing,
+          maxMemory = Nothing,
+          noMain = False,
           requestId
         }
   logMemStats "after metadata" env.log
