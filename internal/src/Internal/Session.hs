@@ -86,15 +86,15 @@ withGhcInSession prog =
 -- On subsequent calls, return the session cached in the 'WorkerState'.
 --
 -- Create a new @TmpFs@ to avoid keeping old entries around after Buck deletes the directories.
+-- 'installLinkables' must be applied every time the session is used, otherwise the @Linkables@
+-- handlers would use the first request's logger.
 ensureSession :: Env -> IO HscEnv
 ensureSession env =
   modifyMVar env.state \ state -> do
-    newEnv <- maybe new prepReused state.baseSession
+    newEnv <- installLinkables env.log env.state <$> maybe new prepReused state.baseSession
     pure (state {baseSession = Just newEnv}, newEnv)
   where
-    new = do
-      hsc_env <- initHscEnv env.args.topdir
-      pure (installLinkables env.log env.state hsc_env)
+    new = initHscEnv env.args.topdir
 
     prepReused hsc_env = do
       hsc_tmpfs <- initTmpFs
