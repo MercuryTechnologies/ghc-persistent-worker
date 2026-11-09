@@ -60,26 +60,28 @@ logDir =
 --
 -- If the session fails before the target could be determined, this is 'Nothing', so we choose @unknown@ for the file
 -- name.
-writeLogFile :: Maybe TraceId -> Maybe TargetSpec -> [(Text, LogLevel)] -> IO ()
-writeLogFile traceId target logged =
+writeLogFile :: Maybe Text -> Maybe TraceId -> Maybe TargetSpec -> [(Text, LogLevel)] -> IO ()
+writeLogFile prefix traceId target logged =
   either warn pure =<< tryIOError do
+    let path = targetIdDir </> addExtension (truncateName (prefixed prefix)) "log"
     createDirectoryIfMissing True (takeDirectory path)
     exists <- doesPathExist path
     unless exists do
       Text.writeFile path ""
     Text.appendFile path (Text.unlines (fst <$> logged))
   where
-    path = targetIdDir </> addExtension logName' "log"
-
     targetIdDir | Just (TraceId wtId) <- traceId = logDir </> wtId
                 | otherwise = logDir
 
     warn err = hPutStrLn stderr ("Failed to write log file for " ++ logName ++ ": " ++ show err)
 
     logName = maybe "global" renderTargetSpec target
-    logName'
-      | length logName > 250 = take 220 logName ++ "_" ++ printf "%.16x" (hash logName)
-      | otherwise = logName
+
+    prefixed = maybe logName \ p -> Text.unpack p ++ "-" ++ logName
+
+    truncateName name
+      | length name > 250 = take 220 name ++ "_" ++ printf "%.16x" (hash name)
+      | otherwise = name
 
 -- | The messages of a 'Log' in chronological order.
 logLines :: Log -> [(Text, LogLevel)]
@@ -102,8 +104,8 @@ requestLines config logged =
 -- Only messages that are at least as severe as 'levelFile' are written to the file.
 logFlush :: MVar Log -> IO [Text]
 logFlush =
-  logFlushWith \ Log {traceId, target, config} logged -> do
-    writeLogFile traceId target (filter ((>= config.levelFile) . snd) logged)
+  logFlushWith \ Log {prefix, traceId, target, config} logged -> do
+    writeLogFile prefix traceId target (filter ((>= config.levelFile) . snd) logged)
     pure (requestLines config logged)
 
 -- | Return the log lines that 'logFlush' would return, leaving the log and the log file untouched.

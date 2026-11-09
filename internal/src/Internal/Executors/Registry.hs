@@ -13,6 +13,7 @@ import System.IO (Handle)
 import System.OsPath (OsPath)
 import System.Process.Typed (Process)
 import Types.Api (ExecutorId, MemoryUsage)
+import Types.Log (TraceId)
 import Types.Text (showText)
 
 -- | The OS-level resources of an executor.
@@ -70,6 +71,8 @@ data ExecutorRegistry =
     tempDir :: OsPath,
     nextId :: Int,
     executors :: Map ExecutorId ManagedExecutor,
+    -- | The build whose log directory the executors write to, if known.
+    traceId :: Maybe TraceId,
     -- | Bytecode file hashes, shared by all executors.
     hashes :: GbcHashes
   }
@@ -81,5 +84,6 @@ newExecutorRegistry tempDir =
     tempDir,
     nextId = 0,
     executors = [],
+    traceId = Nothing,
     hashes = []
   }

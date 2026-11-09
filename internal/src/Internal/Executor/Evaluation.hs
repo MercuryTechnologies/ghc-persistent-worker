@@ -8,14 +8,22 @@ import Data.Text (Text, unpack)
 import Internal.Evaluation.Hpt (evaluateInHpt)
 import Internal.Executor.Load (evaluateStagedGbc, evictModules)
 import Internal.Executor.Session (Executor)
-import Internal.Log.Logger (newLogger)
+import Internal.Log.Logger (loggerForLogAtLevel)
 import Internal.Memory (maxMemoryUsage)
+import Internal.State (readSettings)
 import Types.Args (Args (..))
 import Types.Env (Env (..))
 import Types.Evaluation.Args (EvaluationArgs (..))
 import Types.Evaluation.Report (EvalReport (..))
-import Types.Executor.Protocol (EvaluationResult (..), ExecutorError (..), ExecutorTask (..), evictionResult, executorErrorReport)
-import Types.Log (Logger (..))
+import Types.Executor.Protocol (
+  EvaluationResult (..),
+  ExecutorError (..),
+  ExecutorTask (..),
+  evictionResult,
+  executorErrorReport,
+  )
+import Types.Log (LogConfig (..), Logger (..), TraceId, newLogWith)
+import Types.Settings (Settings (..))
 import Types.State (WorkerState)
 import Types.Target (ModuleTarget, TargetSpec (..), renderTargetSpec)
 import Types.Text (showText)
@@ -59,24 +67,27 @@ evaluationTarget moduleTarget expression = \case
   where
     function = toList <$> nonEmpty (takeWhile (\ c -> isAlphaNum c || c == '_') expression)
 
-evaluateWithLogger ::
-  EvaluationArgs ->
-  (Logger -> IO (Either ExecutorError EvalReport)) ->
-  IO EvaluationResult
-evaluateWithLogger task use = do
-  logger <- newLogger
-  logger.setTarget (evaluationTarget task.target (unpack task.expression) task.args.evalTargetName)
-  result <- use logger
-  evaluationResultFromLogger logger result
+-- | Create a logger for one task of the executor, honoring the log config from the settings.
+-- The name prefixes the log file, and the trace id selects the build's log directory.
+executorLogger :: Text -> Maybe TraceId -> MVar WorkerState -> IO Logger
+executorLogger name traceId state = do
+  settings <- readSettings state
+  loggerForLogAtLevel settings.logConfig.level <$> newLogWith settings.logConfig (Just name) traceId
 
 -- | Handle a task sent by the worker, preserving the executor's state across tasks.
-evaluateTask :: MVar WorkerState -> Executor -> ExecutorTask a -> IO a
-evaluateTask worker executorState = \case
-  EvaluateHpt task ->
-    evaluateWithLogger task \ logger ->
-      Right <$> evaluateInHpt Env {log = logger, state = worker, args = task.args} task
-  EvaluateGbc args -> do
-    logger <- newLogger
+-- The logger is the one created for this task, see 'executorLogger'.
+evaluateTask ::
+  Logger ->
+  MVar WorkerState ->
+  Executor ->
+  ExecutorTask a ->
+  IO a
+evaluateTask logger worker executorState = \case
+  EvaluateHpt task -> do
+    logger.setTarget (evaluationTarget task.target (unpack task.expression) task.args.evalTargetName)
+    result <- Right <$> evaluateInHpt Env {log = logger, state = worker, args = task.args} task
+    evaluationResultFromLogger logger result
+  EvaluateGbc args ->
     evaluationResultFromLogger logger =<< evaluateStagedGbc executorState args
   EvictModules homes ->
     evictionResult <$> evictModules executorState (toList homes)

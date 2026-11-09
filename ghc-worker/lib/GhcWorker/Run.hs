@@ -9,7 +9,7 @@ import Control.Concurrent (MVar, newMVar)
 import Data.Aeson (eitherDecodeFileStrict')
 import Data.Bifunctor (first)
 import Data.Maybe (fromMaybe)
-import Data.Text (pack, unpack)
+import Data.Text (Text, pack, unpack)
 import GhcWorker.EventClients (defaultEventQueueCapacity, newEventClients)
 import GhcWorker.GhcHandler (ghcHandler)
 import GhcWorker.Grpc (ghcMethods)
@@ -134,6 +134,10 @@ data ExecutorOptions =
   ExecutorOptions {
     -- | The socket path on which the executor should listen.
     socket :: OsPath,
+    -- | The prefix for the executor's log files.
+    name :: Text,
+    -- | The build whose log directory the executor writes to.
+    traceId :: Maybe TraceId,
     -- | The JSON file with the 'Settings' of the worker that spawned the executor.
     settings :: OsPath
   }
@@ -142,8 +146,10 @@ data ExecutorOptions =
 executorParser :: Parser ExecutorOptions
 executorParser = do
   socket <- toOsPath <$> strOption (long "socket" <> metavar "PATH" <> help "Socket path")
+  name <- strOption (long "name" <> metavar "NAME" <> help "Prefix for log files")
+  traceId <- optional (TraceId <$> strOption (long "trace-id" <> metavar "ID" <> help "Build ID for the log directory"))
   settings <- toOsPath <$> strOption (long "settings" <> metavar "FILE" <> help "JSON file with the worker's settings")
-  pure ExecutorOptions {socket, settings}
+  pure ExecutorOptions {socket, name, traceId, settings}
 
 executorInfo :: ParserInfo ExecutorOptions
 executorInfo =
@@ -190,7 +196,7 @@ createMethods settings state executors status traceId = do
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
 runCommandWorker :: CliOptions -> IO ()
 runCommandWorker CliOptions {serve, settings} = do
-  withExecutorRegistry \ executors -> do
+  withExecutorRegistry traceId \ executors -> do
     state <- newState settings
     status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
     methods <- createMethods settings state executors status traceId
@@ -205,9 +211,9 @@ readExecutorSettings file =
 
 -- | Run an executor for bytecode evaluation.
 runCommandExecutor :: ExecutorOptions -> IO ()
-runCommandExecutor ExecutorOptions {socket, settings = settingsFile} = do
+runCommandExecutor ExecutorOptions {socket, name, traceId, settings = settingsFile} = do
   settings <- readExecutorSettings settingsFile
-  runExecutor settings (serveGrpcExecutor socket)
+  runExecutor settings name traceId (serveGrpcExecutor socket)
 
 parseCliArgs :: IO CliCommand
 parseCliArgs = execParser execModeParserInfo

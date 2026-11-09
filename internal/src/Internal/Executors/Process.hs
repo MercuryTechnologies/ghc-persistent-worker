@@ -7,7 +7,7 @@ import Control.Exception (IOException, catch, displayException, finally)
 import Control.Monad (void)
 import Data.Aeson (encodeFile)
 import Data.Maybe (isNothing)
-import Data.Text (pack)
+import Data.Text (Text, pack, unpack)
 import Internal.Executors.Env (ExecutorsEnv (..))
 import Internal.Watch (waitForPath)
 import System.Directory.OsPath (removePathForcibly)
@@ -18,6 +18,7 @@ import Types.Either (leftA)
 import Types.Executor.Protocol (ExecutorEvent (..))
 import Types.Executor.Transport (ExecutorTransport (..))
 import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError (..), ManagedExecutor (..))
+import Types.Log (TraceId (..))
 import Types.Settings (Settings (..))
 
 -- | Wrap RTS options in @+RTS ... -RTS@, or nothing if there are none.
@@ -32,13 +33,17 @@ rtsArgs = \case
 --
 -- Once the socket appears, the process resources are written to the returned 'MVar' and the consumer action is executed.
 -- 'withProcessTerm' guarantees that the process is killed when the thread is cancelled or the action returns.
+--
+-- The name prefixes the executor's log files, and the trace id places them in the build's log directory.
 spawnExecutorWith ::
   FilePath ->
   Settings ->
+  Text ->
+  Maybe TraceId ->
   OsPath ->
   (ExecutorProcess -> IO ()) ->
   IO (Async (), MVar (Either ExecutorProcessError ExecutorProcess))
-spawnExecutorWith exe settings socket use = do
+spawnExecutorWith exe settings name traceId socket use = do
   removePathForcibly socket
   encodeFile (fromOsPath settingsFile) settings
   ready <- newEmptyMVar
@@ -71,7 +76,9 @@ spawnExecutorWith exe settings socket use = do
     settingsFile = socket <> [osp|.settings.json|]
 
     args =
-      ["executor", "--socket", fromOsPath socket, "--settings", fromOsPath settingsFile]
+      ["executor", "--socket", fromOsPath socket, "--name", unpack name, "--settings", fromOsPath settingsFile]
+      ++
+      foldMap (\ (TraceId traceString) -> ["--trace-id", traceString]) traceId
       ++
       rtsArgs settings.executorRts
 

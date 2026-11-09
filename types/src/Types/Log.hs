@@ -74,6 +74,8 @@ data Log =
     other :: [(Text, LogLevel)],
     traceId :: Maybe TraceId,
     target :: Maybe TargetSpec,
+    -- | A prefix for the name of the log file, used by executors to keep their logs apart from the worker's.
+    prefix :: Maybe Text,
     -- | The levels deciding which messages are written to the log file and returned from it.
     config :: LogConfig
   }
@@ -84,7 +86,16 @@ newLog ::
   Maybe TraceId ->
   m (MVar Log)
 newLog =
-  newConfiguredLog defaultLogConfig
+  newPrefixedLog Nothing
+
+-- | Create a log whose file name is prefixed.
+newPrefixedLog ::
+  MonadIO m =>
+  Maybe Text ->
+  Maybe TraceId ->
+  m (MVar Log)
+newPrefixedLog =
+  newLogWith defaultLogConfig
 
 -- | Create a log that filters its output according to the given config.
 newConfiguredLog ::
@@ -92,8 +103,18 @@ newConfiguredLog ::
   LogConfig ->
   Maybe TraceId ->
   m (MVar Log)
-newConfiguredLog config traceId =
-  liftIO $ newMVar Log {diagnostics = [], other = [], traceId, target = Nothing, config}
+newConfiguredLog config =
+  newLogWith config Nothing
+
+-- | Create a log with a file name prefix that filters its output according to the given config.
+newLogWith ::
+  MonadIO m =>
+  LogConfig ->
+  Maybe Text ->
+  Maybe TraceId ->
+  m (MVar Log)
+newLogWith config prefix traceId =
+  liftIO $ newMVar Log {diagnostics = [], other = [], traceId, target = Nothing, prefix, config}
 
 data GhcLogMessage =
   GhcLogMessage {

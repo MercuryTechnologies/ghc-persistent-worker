@@ -6,13 +6,16 @@ import Control.Concurrent.MVar (MVar, modifyMVar, readMVar)
 import Data.Function ((&))
 import Control.Lens ((?~))
 import Data.Generics.Labels ()
-import Data.Text (unpack)
+import Data.Char (isAlphaNum, isAscii, ord)
+import Data.Text (Text, unpack)
+import Data.Text qualified as Text
+import Text.Printf (printf)
 import Internal.Error (throwText)
 import Internal.Executors.Env (ExecutorsEnv (..), executorLens, lookupExecutor)
 import Internal.Executors.Process (isRunning, spawnExecutorWith, stopExecutor, watchExecutor)
 import Internal.State (readSettings)
 import System.Environment (getExecutablePath)
-import System.OsPath (OsPath, osp, (</>))
+import System.OsPath (OsPath, addExtension, osp, (</>))
 import System.OsPath.Extra (toOsPath)
 import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
@@ -22,11 +25,25 @@ import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, 
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
+-- | Escape the characters of a client-chosen id that are not safe in a file name, like path separators.
+--
+-- Escapes are written as @%HEX;@, including for @%@ itself, so that distinct ids never share a file name.
+escapeFileName :: Text -> Text
+escapeFileName =
+  Text.concatMap \ c ->
+    if isSafe c then Text.singleton c else Text.pack (printf "%%%x;" (ord c))
+  where
+    isSafe c = isAscii c && isAlphaNum c || elem c ("-_." :: String)
+
+-- | The name of the executor with the given id, which is the base name of its socket and the prefix of its log files.
+executorName :: ExecutorId -> Text
+executorName executorId =
+  "executor-" <> escapeFileName executorId.text
+
 -- | The file name of the socket of the executor with the given id, without directory.
--- The id is sanitized, since it is chosen by the client.
 executorSocketName :: ExecutorId -> OsPath
 executorSocketName executorId =
-  [osp|executor-|] <> toOsPath (unpack executorId.text) <> [osp|.sock|]
+  addExtension (toOsPath (unpack (executorName executorId))) [osp|sock|]
 
 -- | Launch a new executor with the given settings, without waiting for it to become ready.
 -- The executor is watched with the given callback in the returned task, see 'spawnExecutorWith'.
@@ -36,9 +53,9 @@ spawnExecutor ::
   (ExecutorProcess -> IO ()) ->
   ExecutorId ->
   IO (Async (), MVar (Either ExecutorProcessError ExecutorProcess))
-spawnExecutor ExecutorRegistry {tempDir} settings run executorId = do
+spawnExecutor ExecutorRegistry {tempDir, traceId} settings run executorId = do
   self <- getExecutablePath
-  spawnExecutorWith self settings socket run
+  spawnExecutorWith self settings (executorName executorId) traceId socket run
   where
     socket = tempDir </> executorSocketName executorId
 

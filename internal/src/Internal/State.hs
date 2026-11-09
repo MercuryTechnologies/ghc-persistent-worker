@@ -10,13 +10,13 @@ import Data.Map.Strict qualified as M
 import GHC (Ghc, HscEnv)
 import GHC.Driver.Monad (modifySessionM, withSession)
 import GHC.Unit.Home.Graph (unitEnv_new)
-import Internal.Executors.Registry (ExecutorRegistry, newExecutorRegistry)
+import Internal.Executors.Registry (ExecutorRegistry (..), newExecutorRegistry)
 import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import System.OsPath.Extra (toOsPath)
-import Types.Log (Logger (..))
+import Types.Log (Logger (..), TraceId)
 import Types.Settings (Settings (..))
 import Types.State (BinPath (..), WorkerState (..))
 import Types.State.BcoCache (emptyBcoCacheState)
@@ -50,11 +50,12 @@ newState settings = do
 withExecutorRegistry ::
   MonadIO m =>
   MonadMask m =>
+  Maybe TraceId ->
   (MVar ExecutorRegistry -> m a) ->
   m a
-withExecutorRegistry use =
+withExecutorRegistry traceId use =
   withSystemTempDirectory "ghc-worker" \ tempDir -> do
-    state <- liftIO $ newMVar $ newExecutorRegistry (toOsPath tempDir)
+    state <- liftIO $ newMVar (newExecutorRegistry (toOsPath tempDir)) {traceId}
     use state
 
 modifyMakeState :: MVar WorkerState -> (MakeState -> IO (MakeState, a)) -> IO a
