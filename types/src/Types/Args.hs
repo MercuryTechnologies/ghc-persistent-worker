@@ -1,27 +1,37 @@
-{-# LANGUAGE NoFieldSelectors #-}
+{-# LANGUAGE DeriveAnyClass, NoFieldSelectors #-}
 
 module Types.Args where
 
+import Data.Aeson (FromJSON (..), ToJSON (..))
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
 import Data.Map.Strict ((!?))
+import GHC.Generics (Generic)
 import GHC.Paths (libdir)
-import GHC.Unit (UnitId)
+import GHC.Unit (UnitId (..))
 import GHC.Utils.Outputable (showPprUnsafe)
 import System.OsPath.Extra (OsPath, toOsPath)
-import Types.CachedDeps (CachedBuildPlans, CachedDeps)
+import Types.CachedDeps (CachedBuildPlans, CachedDeps, JsonFs (..))
 import Types.Settings (Settings, defaultSettings)
 import Types.Target (ModuleTarget)
 import Types.BuildPlan (ModuleKey)
 
 newtype TargetId = TargetId {string :: String}
-  deriving newtype (Show, Eq, Ord)
+  deriving newtype (Show, Eq, Ord, FromJSON, ToJSON)
 
 newtype UnitName =
   UnitName UnitId
   deriving stock (Eq)
+
+instance ToJSON UnitName where
+  toJSON (UnitName uid) = toJSON (JsonFs uid)
+
+instance FromJSON UnitName where
+  parseJSON = fmap fromJsonFs . parseJSON
+    where
+      fromJsonFs (JsonFs uid) = UnitName uid
 
 instance Show UnitName where
   show (UnitName uid) = showPprUnsafe uid
@@ -67,7 +77,8 @@ data BuildPlanField =
   |
   -- | The schema used before the restructuring.
   FieldLegacy
-  deriving stock (Eq, Show, Ord, Enum, Bounded)
+  deriving stock (Eq, Show, Ord, Enum, Bounded, Generic)
+  deriving anyclass (FromJSON, ToJSON)
 
 -- | The JSON key used for a field.
 buildPlanKey :: BuildPlanField -> String
@@ -127,7 +138,8 @@ data Args =
     -- | Id of the executor process for evaluation mode.
     executor :: Maybe String
   }
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToJSON)
 
 emptyArgs :: Map String String -> Args
 emptyArgs env =

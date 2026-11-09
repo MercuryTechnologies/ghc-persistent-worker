@@ -1,10 +1,12 @@
 module Types.Target where
 
+import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.=))
 import Data.String (IsString (fromString))
-import GHC (Module, moduleName, moduleNameString)
-import GHC.Unit (UnitId, moduleUnitId, unitIdString)
+import GHC (Module, ModuleName (..), mkModule, moduleName, moduleNameString)
+import GHC.Unit (Definite (..), GenUnit (RealUnit), UnitId (..), moduleUnitId, unitIdString)
 import GHC.Utils.Outputable (Outputable (..), showPprUnsafe, text, (<+>))
 import System.OsPath.Extra (OsPath, fromOsPath)
+import Types.CachedDeps (JsonFs (..))
 
 -- | The path to the source file the worker is currently compiling.
 -- used primarily to index maps in the state and for logging.
@@ -23,6 +25,17 @@ newtype ModuleTarget =
 
 instance Show ModuleTarget where
   show (ModuleTarget m) = showPprUnsafe m
+
+instance ToJSON ModuleTarget where
+  toJSON (ModuleTarget m) =
+    object ["unit" .= JsonFs (moduleUnitId m), "module" .= JsonFs (moduleName m)]
+
+instance FromJSON ModuleTarget where
+  parseJSON =
+    withObject "ModuleTarget" \ o -> do
+      JsonFs unit <- o .: "unit"
+      JsonFs name <- o .: "module"
+      pure (ModuleTarget (mkModule (RealUnit (Definite unit)) name))
 
 newtype UnitTarget =
   UnitTarget { unit :: UnitId }

@@ -2,6 +2,7 @@ module Types.Log where
 
 import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.IO.Class (MonadIO, liftIO)
+import Data.Aeson (FromJSON, ToJSON)
 import Data.Binary (Binary)
 import Data.Text (Text)
 import GHC (Severity)
@@ -20,7 +21,7 @@ data LogLevel =
   |
   LogFatal
   deriving stock (Eq, Show, Ord, Enum, Bounded, Generic)
-  deriving anyclass (Binary)
+  deriving anyclass (Binary, FromJSON, ToJSON)
 
 -- | Verbose by default, matching the behaviour before levels were configurable.
 defaultLogLevel :: LogLevel
@@ -40,7 +41,7 @@ data LogConfig =
     levelRequest :: LogLevel
   }
   deriving stock (Eq, Show, Generic)
-  deriving anyclass (Binary)
+  deriving anyclass (Binary, FromJSON, ToJSON)
 
 -- | A config that uses the same level for all outputs, except for the messages returned to the
 -- client, which default to 'LogInfo'.
