@@ -117,6 +117,22 @@ expressions, `IO ()` among them, are run and their result ignored. An evaluation
 the expression throws, or, with `--eval-count-failures`, if it reports failed tests. See
 `Internal.Evaluation` and `Internal.Evaluation.Result`.
 
+An executor runs the worker's own executable with the subcommand `executor`:
+
+```
+ghc-worker executor --socket PATH --settings FILE
+```
+
+The worker starts it itself, with these options followed by the RTS options of
+`--executor-rts`:
+
+* `--socket PATH`: the socket on which the executor serves its gRPC service
+* `--settings FILE`: a JSON file with the worker's settings, which the executor uses too
+
+The executor exits when its stdin is closed, so it ends with the worker that started it.
+Without the subcommand, `ghc-worker` runs the worker itself, with the options of the
+sections "Runtime features" and "Log levels" below.
+
 Cabal Flags
 ===========
 
