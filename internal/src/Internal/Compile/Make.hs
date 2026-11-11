@@ -3,6 +3,7 @@
 module Internal.Compile.Make where
 
 import Control.Concurrent.MVar (MVar, readMVar)
+import Control.Exception (finally)
 import Data.Function ((&))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.List.NonEmpty (NonEmpty)
@@ -30,7 +31,7 @@ import GHC.Driver.Errors.Types (GhcMessage (..))
 import GHC.Driver.Make (summariseFile)
 import GHC.Driver.Pipeline (compileOne)
 import GHC.Unit.Env (ue_unsafeHomeUnit)
-import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
+import GHC.Unit.Home.ModInfo (HomeModInfo (..), emptyHomeModInfoLinkable)
 import GHC.Unit.Module.Graph (ModuleNodeInfo (..), NodeKey (..), mnKey)
 import GHC.Utils.Monad (MonadIO (..))
 import GHC.Utils.Outputable (ppr, showPprUnsafe, text, (<+>))
@@ -161,6 +162,9 @@ ensureSummary logger fixedNodeFlags hsc_env = \case
 -- - Create a @ModSummary@ using @summariseFile@
 -- - Call the module compilation function @compileOne@
 -- - Store the resulting @HomeModInfo@ in the current unit's home package table.
+--
+-- Since this function is also used when evaluating an expression in a module context, we ensure that the interface's
+-- @mi_top_env@ is preserved when the target is 'TargetModuleInterp', which is pruned in normal compilation mode.
 compileModuleWithDepsInHpt ::
   Logger ->
   MVar WorkerState ->
@@ -172,25 +176,27 @@ compileModuleWithDepsInHpt logger stateVar fixedNodeFlags events target =
   logTimedD logger "Compiling" do
     modifyGlobalFlags \ d -> d {ghcMode = CompManager}
     initializePlugins stateVar
-    hsc_env <- getSession
+    hsc_env0 <- getSession
     hmi <- liftIO $ withTaskEvents logger events target do
-      summary <- ensureSummary logger fixedNodeFlags hsc_env target
-      hsc_env1 <- withLibraryLoading stateVar (withPhaseEvents events target hsc_env)
+      summary <- ensureSummary logger fixedNodeFlags hsc_env0 target
+      hsc_env1 <- withLibraryLoading stateVar (withPhaseEvents events target hsc_env0)
       -- The module's own flags may name a plugin.
       prepareLoader stateVar hsc_env1 summary.ms_hspp_opts
       ensureTopEnv hsc_env1 \ hsc_env2 -> do
-        result <- compileOne hsc_env2 (forceRecomp summary) 1 100000 Nothing (HomeModLinkable Nothing Nothing)
-        cleanCurrentModuleTempFilesMaybe (hsc_logger hsc_env2) (hsc_tmpfs hsc_env2) summary.ms_hspp_opts
-        pure result
-    liftIO $ hscInsertHPT hmi hsc_env
+        finally (compile hsc_env2 summary) (clean hsc_env2 summary)
+    liftIO $ hscInsertHPT hmi hsc_env0
     pure (Just hmi.hm_iface)
   where
+    compile hsc_env summary =
+      compileOne (withPhaseEvents events target hsc_env) (forceRecomp summary) 1 100000 Nothing emptyHomeModInfoLinkable
+
     -- This bypasses another recompilation check in 'compileOne'
     forceRecomp summary =
       summary {ms_hspp_opts = gopt_set summary.ms_hspp_opts Opt_ForceRecomp}
 
-    -- For 'TargetModuleInterp', install a static plugin that captures the module's real top-level environment during
-    -- typechecking, so it can be used to patch @mi_top_env@ on the resulting interface after compilation.
     ensureTopEnv
       | TargetModuleInterp _ <- target = withFullTopEnv
       | otherwise = (&)
+
+    clean HscEnv {hsc_logger, hsc_tmpfs} summary =
+      cleanCurrentModuleTempFilesMaybe hsc_logger hsc_tmpfs summary.ms_hspp_opts
