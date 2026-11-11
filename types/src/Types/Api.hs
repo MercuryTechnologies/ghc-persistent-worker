@@ -95,10 +95,14 @@ targetContains = \cases
   TargetUnit {name} TargetModule {key = candidate} -> name == candidate.unit
   reference candidate -> reference == candidate
 
+targetFromModuleTarget :: ModuleTarget -> Target
+targetFromModuleTarget ModuleTarget {module_} =
+  TargetModule {key = homeModuleFromGhc module_}
+
 targetFromWorkerSpec :: TargetSpec -> Maybe Target
 targetFromWorkerSpec = \case
-  Worker.TargetModule ModuleTarget {module_} -> Just TargetModule {key = homeModuleFromGhc module_}
-  Worker.TargetModuleInterp ModuleTarget {module_} -> Just TargetModule {key = homeModuleFromGhc module_}
+  Worker.TargetModule target -> Just (targetFromModuleTarget target)
+  Worker.TargetModuleInterp target -> Just (targetFromModuleTarget target)
   Worker.TargetUnit UnitTarget {unit} -> Just TargetUnit {name = UnitName (Text.pack (unitIdString unit))}
   _ -> Nothing
 
