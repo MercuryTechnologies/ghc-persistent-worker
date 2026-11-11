@@ -61,6 +61,7 @@ library
   hs-source-dirs: lib
   exposed-modules:
     GhcWorker.CompileResult
+    GhcWorker.Debug
     GhcWorker.GhcHandler
     GhcWorker.Grpc
     GhcWorker.Instrumentation
