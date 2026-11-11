@@ -12,6 +12,7 @@ import GHC (
   GeneralFlag (..),
   Ghc,
   GhcException (..),
+  GhcMode (CompManager),
   GhcMonad (..),
   IsBootInterface (..),
   ModIface,
@@ -38,6 +39,7 @@ import Internal.Compat.GHC914 (hscModuleGraph)
 import Internal.Compile.Phase (withPhaseEvents, withTaskEvents)
 import Internal.Debug (pprModuleFull)
 import Internal.DynFlags (mkTargetAsInterpreted)
+import Internal.DynFlags (modifyGlobalFlags)
 import Internal.Error (eitherMessages, noteGhc)
 import Internal.Log (logTimedD)
 import Internal.State.ExtraLibs (initializePlugins, prepareLoader, withLibraryLoading)
@@ -167,6 +169,7 @@ compileModuleWithDepsInHpt ::
   Ghc (Maybe ModIface)
 compileModuleWithDepsInHpt logger stateVar fixedNodeFlags events target =
   logTimedD logger "Compiling" do
+    modifyGlobalFlags \ d -> d {ghcMode = CompManager}
     initializePlugins stateVar
     hsc_env <- getSession
     hmi <- liftIO $ withTaskEvents logger events target do

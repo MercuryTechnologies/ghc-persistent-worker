@@ -10,15 +10,13 @@ import Data.Functor ((<&>))
 import Data.Int (Int32)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import GHC (DynFlags (..), Ghc, ModIface, getSession)
-import GHC.Driver.DynFlags (GhcMode (..))
+import GHC (Ghc, ModIface, getSession)
 import GHC.Driver.Monad (reflectGhc, reifyGhc)
 import GhcWorker.CompileResult (CompileResult (..), usedDepFiles, writeResult)
 import GhcWorker.Debug (dumpState, withGhcDebug)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
-import Internal.DynFlags (modifyGlobalFlags)
 import Internal.Log (newLogger)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
@@ -33,17 +31,13 @@ import Types.Log (Logger (..), TraceId, newLog)
 import Types.State (WorkerState (..))
 import Types.Target (TargetSpec (..))
 
--- | Compile a single module.
--- Depending on @mode@ this will either use the old EPS-based oneshot-style compilation logic or the HPT-based
--- make-style implementation.
+-- | Compile a single module and attach its ABI hash to the result.
 compileAndReadAbiHash ::
-  GhcMode ->
   (TargetSpec -> Ghc (Maybe ModIface)) ->
   BuckArgs ->
   TargetSpec ->
   Ghc (Maybe CompileResult)
-compileAndReadAbiHash ghcMode compile args target = do
-  modifyGlobalFlags \ d -> d {ghcMode}
+compileAndReadAbiHash compile args target = do
   compile target >>= traverse \ iface -> do
     hsc_env <- getSession
     let
@@ -87,7 +81,7 @@ dispatch events env args =
       Nothing ->
         withGhcMakeSource env (withTarget compileHpt . TargetSource)
 
-    compileHpt = compileAndReadAbiHash CompManager compileModule args
+    compileHpt = compileAndReadAbiHash compileModule args
 
     compileModule target = do
       fixedNodeFlags <- liftIO (readFixedNodeFlags env)
@@ -114,8 +108,7 @@ processResult logger stateVar result = do
       Right out -> (out, Nothing)
       Left err -> ((1, Nothing), Just ("Exception: " ++ show err))
 
--- | Default implementation of an 'InstrumentedHandler' using our custom persistent worker GHC mode, either using HPT or
--- EPS for local dependency lookup.
+-- | Default implementation of an 'InstrumentedHandler' using our custom persistent worker GHC mode.
 --
 -- Parses the request args from Buck, creates a new 'Log' and 'Env', and passes all of that to 'dispatch'.
 -- Afterwards, extracts the log messages that GHC wrote to 'Log' and returns them with the exit code.
