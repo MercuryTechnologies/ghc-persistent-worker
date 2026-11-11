@@ -143,7 +143,6 @@ processResult logger _stateVar result = do
 -- Parses the request args from Buck, creates a new 'Log' and 'Env', and passes all of that to 'dispatch'.
 -- Afterwards, extracts the log messages that GHC wrote to 'Log' and returns them with the exit code.
 ghcHandler ::
-  -- | first req lock hack
   MVar WorkerState ->
   Maybe TraceId ->
   InstrumentedHandler
