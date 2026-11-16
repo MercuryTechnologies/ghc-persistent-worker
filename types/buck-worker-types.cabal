@@ -46,6 +46,7 @@ library
     Types.ByteString
     Types.CachedDeps
     Types.Compat.GHC914
+    Types.Either
     Types.Env
     Types.FeatureFlags
     Types.Imports
