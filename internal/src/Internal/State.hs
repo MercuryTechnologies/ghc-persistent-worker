@@ -2,6 +2,7 @@
 
 module Internal.State where
 
+import Control.Concurrent (readMVar)
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar)
 import Control.Monad.IO.Class (liftIO)
 import Data.Map.Strict qualified as M
@@ -81,3 +82,7 @@ withState logger stateVar setup prog = do
         make0 <- Make.storeState logger hsc_env state.make
         make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) state.settings.lazyByteCodeCacheLimit
         pure state {make = make1}
+
+readSettings :: MVar WorkerState -> IO Settings
+readSettings state =
+  (.settings) <$> readMVar state
