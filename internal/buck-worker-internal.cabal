@@ -103,6 +103,7 @@ library
                       Internal.Error
                       Internal.Evaluation
                       Internal.Evaluation.Result
+                      Internal.Executor.Status
                       Internal.Executors.Process
                       Internal.Executors.Env
                       Internal.Executors.Lifecycle
