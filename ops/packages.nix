@@ -190,6 +190,7 @@
           "file-io"
           "ghc"
           "ghc-boot"
+          "ghci"
           "hashable"
           "text"
           "time"

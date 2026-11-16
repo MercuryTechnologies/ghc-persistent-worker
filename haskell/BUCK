@@ -18,6 +18,7 @@ load("@toolchains//:haskell_all.bzl", "haskell_toolchain_all")
     "filepath",
     "ghc",
     "ghc-boot",
+    "ghci",
     "os-string",
     "process",
     "text",

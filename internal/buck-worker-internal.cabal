@@ -99,6 +99,7 @@ library
                       Internal.DynFlags.Update
                       Internal.Env
                       Internal.Error
+                      Internal.Evaluation.Result
                       Internal.Json
                       Internal.Log
                       Internal.Memory
@@ -128,6 +129,7 @@ library
                       file-io,
                       ghc,
                       ghc-boot,
+                      ghci,
                       hashable,
                       text,
                       time,

@@ -50,6 +50,7 @@ haskell_library(
         "//haskell:flatparse",
         "//haskell:ghc",
         "//haskell:ghc-boot",
+        "//haskell:ghci",
         "//haskell:hashable",
         "//haskell:text",
         "//haskell:time",
