@@ -2,6 +2,10 @@
 
 module Internal.Compile.Make where
 
+import Control.Concurrent.MVar (MVar, readMVar)
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.Map.Strict as Map
 import qualified GHC
 import GHC (
   DynFlags (..),
@@ -18,8 +22,6 @@ import GHC (
   gopt,
   mgLookupModule,
   )
-import Data.List.NonEmpty (NonEmpty)
-import Data.List.NonEmpty qualified as NonEmpty
 import GHC.Driver.DynFlags (gopt_set)
 import GHC.Driver.Env (HscEnv (..), hscInsertHPT)
 import GHC.Driver.Errors.Types (GhcMessage (..))
@@ -32,7 +34,6 @@ import GHC.Utils.Monad (MonadIO (..))
 import GHC.Utils.Outputable (ppr, showPprUnsafe, text, (<+>))
 import GHC.Utils.Panic (throwGhcExceptionIO)
 import GHC.Utils.TmpFs (TmpFs, cleanCurrentModuleTempFiles, keepCurrentModuleTempFiles)
-import qualified Data.Map.Strict as Map
 import Internal.Compat.GHC914 (hscModuleGraph)
 import Internal.Debug (pprModuleFull)
 import Internal.DynFlags (mkTargetAsInterpreted)
@@ -40,10 +41,10 @@ import Internal.Error (eitherMessages, noteGhc)
 import Internal.Log (logTimedD)
 import Internal.State.ExtraLibs (initializePlugins, prepareLoader, withLibraryLoading)
 import System.OsPath.Extra (fromOsPath)
-import Control.Concurrent (MVar)
+import Types.Env (Env (..))
 import Types.Log (Logger (..))
-import Types.State (WorkerState)
-import Types.State.Make (FixedNodeFlags)
+import Types.State (WorkerState (..))
+import Types.State.Make (FixedNodeFlags, MakeState (..))
 import Types.Target (ModuleTarget (..), Target (..), TargetSpec (..))
 
 -- | Update the location of the result of @summariseFile@ to point to the locations specified on the command line, since
@@ -72,6 +73,11 @@ computeSummary logger hsc_env src = do
     logTimedD logger ("Computing fresh ModSummary for" <+> text src) do
       summResult <- summariseFile hsc_env (ue_unsafeHomeUnit (hsc_unit_env hsc_env)) mempty src Nothing Nothing
       setHiLocation hsc_env <$> eitherMessages GhcDriverMessage summResult
+
+-- | Read the per-module flags of fixed nodes from the persistent state, for the compile actions in this module.
+readFixedNodeFlags :: Env -> IO FixedNodeFlags
+readFixedNodeFlags env =
+  (.make.fixedNodeFlags) <$> readMVar env.state
 
 -- | Apply per-module GHC flags (e.g. from @per_module_plugins@) to a freshly computed summary, if there are any.
 applyFixedNodeFlags :: HscEnv -> NonEmpty String -> ModSummary -> IO ModSummary

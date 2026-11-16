@@ -22,7 +22,7 @@ import GHC.Driver.Monad (reflectGhc, reifyGhc)
 import GhcWorker.CompileResult (CompileResult (..), usedDepFiles, writeResult)
 import GhcWorker.Instrumentation (Hooks (..), InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
-import Internal.Compile.Make (compileModuleWithDepsInHpt)
+import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
 #ifdef GHC_DEBUG
 import Internal.Debug (debugSocketPath)
 #endif
@@ -107,7 +107,7 @@ dispatch hooks env args =
     compileHpt = compileAndReadAbiHash CompManager compileModule hooks args
 
     compileModule target = do
-      fixedNodeFlags <- liftIO (fmap (.make.fixedNodeFlags) (readMVar env.state))
+      fixedNodeFlags <- liftIO (readFixedNodeFlags env)
       compileModuleWithDepsInHpt env.log env.state fixedNodeFlags target
 
     withTarget f (target :: TargetSpec) =
