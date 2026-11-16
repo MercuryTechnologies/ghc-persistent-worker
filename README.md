@@ -91,6 +91,29 @@ See `Internal.State.ExtraLibs`.
 This is unlike GHC, which loads the `-l` libraries of every known home unit when its loader
 starts.
 
+Evaluation mode
+===============
+
+Besides compiling, a worker can evaluate an expression as bytecode in the context of a
+module the build compiled, without linking. The intended use is running a test suite
+straight from the build's bytecode. This mode is still being added.
+
+Buck2 sends an ordinary worker request with `--worker-mode evaluate` and these arguments:
+
+* `--unit`, `--module`: the module in whose context the expression is evaluated, with
+  its non-exported names in scope and `Prelude` imported qualified
+* `--expression`: the expression to evaluate
+* `--eval-count-failures`: read an `IO (Int, Int)` result as `(total, failed)`, and fail
+  the evaluation if `failed` is not 0
+* `--eval-target-name`: the name under which the evaluation's log output appears
+* `--executor NAME`: evaluate in the executor process `NAME` rather than in the worker
+
+The type of the expression decides what is reported. An `IO String` result is reported as
+is, and an `IO a` result for any other `a` with a `Show` instance is shown. Other
+expressions, `IO ()` among them, are run and their result ignored. An evaluation fails if
+the expression throws, or, with `--eval-count-failures`, if it reports failed tests. See
+`Internal.Evaluation` and `Internal.Evaluation.Result`.
+
 Cabal Flags
 ===========
 

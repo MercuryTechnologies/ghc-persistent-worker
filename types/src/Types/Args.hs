@@ -117,7 +117,15 @@ data Args =
     settings :: Settings,
     unitArgsPath :: Maybe String,
     unitBuckArgsPath :: Maybe String,
-    depUnitsPath :: Maybe String
+    depUnitsPath :: Maybe String,
+    -- | The expression to evaluate, in evaluation mode.
+    expression :: Maybe String,
+    -- | Name used to tag log output for evaluation mode.
+    evalTargetName :: Maybe String,
+    -- | Interpret an @IO (Int, Int)@ result of 'expression' as @(total, failed)@, failing the evaluation if @failed /= 0@.
+    evalCountFailures :: Bool,
+    -- | Id of the executor process for evaluation mode.
+    executor :: Maybe String
   }
   deriving stock (Eq, Show)
 
@@ -142,5 +150,9 @@ emptyArgs env =
     settings = defaultSettings,
     unitArgsPath = Nothing,
     unitBuckArgsPath = Nothing,
-    depUnitsPath = Nothing
+    depUnitsPath = Nothing,
+    expression = Nothing,
+    evalTargetName = Nothing,
+    evalCountFailures = False,
+    executor = Nothing
   }
