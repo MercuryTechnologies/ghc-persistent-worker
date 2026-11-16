@@ -26,6 +26,7 @@ library
   hs-source-dirs: src
   exposed-modules:
     Common.Grpc
+    Common.Grpc.Exception
   build-depends:
     base ==4.*,
     buck-worker-proto,
