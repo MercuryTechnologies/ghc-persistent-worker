@@ -35,6 +35,8 @@ import GHC.Unit.Module.Graph (
   NodeKey (..),
   edgeTargetKey,
   mgMapM,
+  mgNodeDependencies,
+  mgReachableLoop,
   mkModuleEdge,
   )
 import GHC.Unit.State (UnitState (..), lookupUnitId)
@@ -67,6 +69,15 @@ importLevel = \case
   NormalLevel -> Imports.NormalLevel
   SpliceLevel -> Imports.SpliceLevel
   QuoteLevel -> Imports.QuoteLevel
+
+-- | The nodes reachable from a key, with hs-boot imports followed to the module they stand for.
+-- Whether the key's own node is included depends on the GHC version.
+reachableNodes :: ModuleGraph -> NodeKey -> [ModuleGraphNode]
+reachableNodes mg key = mgReachableLoop mg [key]
+
+-- | The keys of the nodes a node imports, with hs-boot nodes replaced by their modules.
+directKeys :: ModuleGraphNode -> [NodeKey]
+directKeys = mgNodeDependencies True
 
 -- | The unit of an edge to an external unit.
 externalUnitKey :: NodeKey -> Maybe UnitId
@@ -164,6 +175,8 @@ import Control.Monad (forM)
 import GHC (moduleName)
 import GHC.Unit.Module.ModIface (IfaceTopEnv (..))
 import GHC.Unit.Module.Graph (ModuleGraph (..), ModuleGraphNode (..), ModuleNodeInfo (..))
+import Data.Maybe (fromMaybe)
+import GHC.Unit.Module.Graph (mgReachable, nodeDependencies)
 
 #if defined(MWB)
 
@@ -197,6 +210,12 @@ edgeImportLevel _ = Imports.NormalLevel
 -- | GHC 9.10 has no import levels.
 textualImportLevel :: (PkgQual, Located ModuleName) -> Imports.ImportLevel
 textualImportLevel _ = Imports.NormalLevel
+
+reachableNodes :: ModuleGraph -> NodeKey -> [ModuleGraphNode]
+reachableNodes mg key = fromMaybe [] (mgReachable mg key)
+
+directKeys :: ModuleGraphNode -> [NodeKey]
+directKeys = nodeDependencies True
 
 -- | GHC 9.10 has no edges to external units.
 externalUnitKey :: NodeKey -> Maybe UnitId

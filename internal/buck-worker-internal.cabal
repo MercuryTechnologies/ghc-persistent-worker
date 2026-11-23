@@ -124,6 +124,7 @@ library
                       Internal.Executor.Session
                       Internal.Executor.Status
                       Internal.Executors.Process
+                      Internal.Executors.Closure
                       Internal.Executors.Env
                       Internal.Executors.Lifecycle
                       Internal.Executors.Registry
