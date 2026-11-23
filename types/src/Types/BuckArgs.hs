@@ -101,7 +101,9 @@ data BuckArgs =
     -- | Interpret an @IO (Int, Int)@ result of 'expression' as @(total, failed)@, failing the evaluation if @failed /= 0@.
     evalCountFailures :: Bool,
     -- | Id of the executor process for evaluation mode.
-    executor :: Maybe String
+    executor :: Maybe String,
+    -- | Environment variables to set in the executor process while running the expression (@--eval-env KEY=VALUE@).
+    evalEnv :: [(String, String)]
   }
   deriving stock (Eq, Show)
 
@@ -143,7 +145,8 @@ emptyBuckArgs env =
     expression = Nothing,
     evalTargetName = Nothing,
     evalCountFailures = False,
-    executor = Nothing
+    executor = Nothing,
+    evalEnv = []
   }
 
 options :: Map String ([String] -> BuckArgs -> Either String ([String], BuckArgs))
@@ -184,10 +187,15 @@ options =
     withArg "--eval-target-name" \ z a -> z {evalTargetName = Just a},
     withArg "--executor" \ z a -> z {executor = Just a},
     flag "--eval-count-failures" \ z -> z {evalCountFailures = True},
+    withArgErr "--eval-env" \ z a -> addEvalEnv z a,
     ("-c", \ rest z -> Right (rest, z {mode = Just ModeCompile})),
     ("-M", \ rest z -> Right (rest, z {mode = Just ModeMetadata}))
   ]
   where
+    addEvalEnv z a = case break (== '=') a of
+      (key, '=' : value) -> Right z {evalEnv = z.evalEnv ++ [(key, value)]}
+      _ -> Left ("--eval-env needs an argument of the form KEY=VALUE (arg: " ++ a ++ ")")
+
     addEnv z a = case z.envKey of
       Just key -> Right z {env = Map.insert key a z.env, envKey = Nothing}
       Nothing -> Left ("--extra-env-value used without preceding --extra-env-key (arg: " ++ a ++ ")")
@@ -311,7 +319,8 @@ toGhcArgs args settings = do
     expression = args.expression,
     evalTargetName = args.evalTargetName,
     evalCountFailures = args.evalCountFailures,
-    executor = args.executor
+    executor = args.executor,
+    evalEnv = args.evalEnv
   }
   where
     packageDbArg path = ["-package-db", path]

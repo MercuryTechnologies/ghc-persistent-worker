@@ -136,7 +136,9 @@ data Args =
     -- | Interpret an @IO (Int, Int)@ result of 'expression' as @(total, failed)@, failing the evaluation if @failed /= 0@.
     evalCountFailures :: Bool,
     -- | Id of the executor process for evaluation mode.
-    executor :: Maybe String
+    executor :: Maybe String,
+    -- | Environment variables to set in the executor process while running the expression.
+    evalEnv :: [(String, String)]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
@@ -166,5 +168,6 @@ emptyArgs env =
     expression = Nothing,
     evalTargetName = Nothing,
     evalCountFailures = False,
-    executor = Nothing
+    executor = Nothing,
+    evalEnv = []
   }

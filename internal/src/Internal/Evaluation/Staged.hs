@@ -10,6 +10,7 @@ import Data.Char (isAlphaNum, isLower)
 import Data.List.Extra (nubOrd)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
+import Data.Bifunctor (bimap)
 import qualified Data.Text as Text
 import Data.Text (Text, unpack)
 import GHC (Ghc)
@@ -115,7 +116,7 @@ stagedTarget env task = do
     target (type_, packageDbs) =
       EvaluationTarget {
         packageDbs = toOsPath <$> packageDbs,
-        env = [],
+        env = bimap Text.pack Text.pack <$> env.args.evalEnv,
         main = EvaluationMain {
           unit = fromUnitId (moduleUnitId task.target.module_),
           module_ = fromGhcModuleName (moduleName task.target.module_),
