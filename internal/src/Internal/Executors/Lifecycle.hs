@@ -3,8 +3,8 @@ module Internal.Executors.Lifecycle where
 
 import Control.Concurrent.Async (Async, cancel)
 import Control.Concurrent.MVar (MVar, modifyMVar, readMVar)
-import Control.Lens ((?~))
 import Data.Function ((&))
+import Control.Lens ((?~))
 import Data.Generics.Labels ()
 import Data.Text (unpack)
 import Internal.Error (throwText)
@@ -16,9 +16,9 @@ import System.OsPath (OsPath, osp, (</>))
 import System.OsPath.Extra (toOsPath)
 import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
-import Types.Executor.Protocol (EvaluationResult, ExecutorTask, ExecutorsError (..))
+import Types.Executor.Protocol (EvaluationResult (..), ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError, emptyExecutorInventory)
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError)
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
@@ -42,17 +42,38 @@ spawnExecutor ExecutorRegistry {tempDir} settings run executorId = do
   where
     socket = tempDir </> executorSocketName executorId
 
--- | Look up or spawn an executor, replacing an existing one unless @canReuse@ returns 'True'.
+-- | The condition under which an existing executor is reused instead of spawning a new one.
+data ReuseExecutor =
+  -- | Reuse if the process is running.
+  ReuseIfRunning
+  |
+  -- | Reuse if the process is running and isn't the given failed one.
+  -- A concurrent task may have replaced it already, in which case the replacement must not be stopped.
+  ReuseReplaces ManagedExecutor
+
+-- | Whether an executor may be reused under the given condition.
+canReuse :: ReuseExecutor -> ManagedExecutor -> IO Bool
+canReuse = \case
+  ReuseIfRunning -> isRunning
+  ReuseReplaces failed -> \ state ->
+    if state.thread == failed.thread then pure False else isRunning state
+
+-- | Get an executor, spawning one if needed.
 --
--- A new process must become ready within the timeout interval, otherwise it is terminated and an error is thrown.
-acquireExecutor :: (ManagedExecutor -> IO Bool) -> ExecutorsEnv -> ExecutorId -> IO ManagedExecutor
-acquireExecutor canReuse env executorId =
-  modifyMVar env.executors \ executors ->
-    maybe (spawn executors) (reuse executors) (lookupExecutor executorId executors)
+-- Lookup and spawn happen under the executors lock, so concurrent tasks share one process.
+--
+-- A new process must bind its socket within the startup timeout, otherwise it is stopped and an error is thrown.
+--
+-- Caveat: Spawning happens while the lock is held, so a slow start blocks tasks for all other executors.
+acquireExecutor :: ReuseExecutor -> ExecutorsEnv -> ExecutorId -> IO ManagedExecutor
+acquireExecutor reuseMode env executorId =
+  modifyMVar env.executors \ executors -> do
+    state <- maybe (spawn executors) (reuse executors) (lookupExecutor executorId executors)
+    pure (executors & executorLens executorId ?~ state, state)
   where
     reuse executors state =
-      canReuse state >>= \case
-        True -> pure (executors, state)
+      canReuse reuseMode state >>= \case
+        True -> pure state
         False -> stopExecutor state *> spawn executors
 
     spawn executors = do
@@ -64,26 +85,28 @@ acquireExecutor canReuse env executorId =
           throwText ("Executor did not bind to its socket within " <> showText startupTimeout <> " seconds")
         Just (Left err) ->
           throwText (displayExecutorProcessError err)
-        Just (Right executor) -> do
-          let state = ManagedExecutor {executor, thread, inventory = emptyExecutorInventory, memory = memoryUsageZero}
-          pure (executors & executorLens executorId ?~ state, state)
+        Just (Right executor) ->
+          pure ManagedExecutor {executor, thread, memory = memoryUsageZero}
 
     startupTimeout = 4
 
--- | Replace the executor that a caller saw failing with a fresh process, even if it is still running.
---
--- If the registered executor is not the failed one, another task has replaced it already, so it is kept if it is
--- running, since stopping it would kill that task's evaluations.
+-- | Replace a failed executor with a new process, or use the replacement if another task has already created one.
 respawnExecutor :: ExecutorsEnv -> ExecutorId -> ManagedExecutor -> IO ManagedExecutor
 respawnExecutor env executorId failed =
-  acquireExecutor reusable env executorId
-  where
-    reusable state
-      | state.thread == failed.thread = pure False
-      | otherwise = isRunning state
+  acquireExecutor (ReuseReplaces failed) env executorId
 
--- | Send a task to the executor with the given id, starting it if necessary.
--- If the executor can't be reached, it is respawned and the task is sent once more.
+-- | Whether the executor must be replaced because it is unreachable.
+needsRespawn :: Either ExecutorsError EvaluationResult -> Bool
+needsRespawn = \case
+  Left (Unreachable _) -> True
+  _ -> False
+
+-- | Send a task to an executor, spawning it if needed.
+--
+-- The executor decides what it has to load, since tasks carry everything they need, so tasks may run concurrently
+-- and in any order.
+--
+-- An unreachable executor is replaced and the task is retried once.
 runInExecutor ::
   ExecutorsEnv ->
   ExecutorId ->
@@ -91,9 +114,11 @@ runInExecutor ::
   ExecutorTask ->
   IO (Either ExecutorsError EvaluationResult)
 runInExecutor env executorId requestId task =
-  acquireExecutor isRunning env executorId >>= \ seen ->
-    send seen >>= \case
-      Left (Unreachable _) -> send =<< respawnExecutor env executorId seen
-      first -> pure first
+  attempt ReuseIfRunning >>= \case
+    (Just failed, _) -> snd <$> attempt (ReuseReplaces failed)
+    (Nothing, result) -> pure result
   where
-    send state = env.transport.evaluate state.executor.socket requestId task
+    attempt reuse = do
+      incarnation <- acquireExecutor reuse env executorId
+      result <- env.transport.evaluate incarnation.executor.socket requestId task
+      pure (if needsRespawn result then Just incarnation else Nothing, result)

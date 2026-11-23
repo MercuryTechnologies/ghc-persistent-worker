@@ -8,7 +8,6 @@ import Data.Text (Text)
 import Data.Time (UTCTime)
 import GHC.Fingerprint (Fingerprint)
 import GHC.Generics (Generic)
-import GHC.Unit.Types (HomeUnitModule)
 import System.Exit (ExitCode)
 import System.IO (Handle)
 import System.OsPath (OsPath)
@@ -39,31 +38,6 @@ displayExecutorProcessError = \case
   SpawnFailed err -> "Executor could not be spawned: " <> err
   Cancelled -> "Executor watcher thread was cancelled"
 
--- | A module loaded by an executor, as recorded by the worker.
--- The dependencies are kept so that dependents can be reloaded when the module changes.
-data LoadedModule =
-  LoadedModule {
-    -- | Hash of the bytecode file that was sent.
-    hash :: Fingerprint,
-    deps :: [HomeUnitModule]
-  }
-  deriving stock (Eq)
-
--- | What the worker knows about the modules held by one executor, empty for a new executor.
--- It is the reference for deciding which modules are missing or outdated when staging an evaluation.
-data ExecutorInventory =
-  ExecutorInventory {
-    modules :: Map HomeUnitModule LoadedModule,
-    -- | The number of requests sent so far.
-    -- It serves as the timestamp of the sent bytecode, since GHC only replaces a loaded module if
-    -- the timestamp differs.
-    generation :: Int
-  }
-  deriving stock (Eq)
-
-emptyExecutorInventory :: ExecutorInventory
-emptyExecutorInventory = ExecutorInventory {modules = [], generation = 0}
-
 -- | The modification time and size of a file.
 -- If both are unchanged, the cached content hash is reused.
 -- The size catches rewrites within the granularity of the modification time.
@@ -83,8 +57,6 @@ data ManagedExecutor =
   ManagedExecutor {
     executor :: ExecutorProcess,
     thread :: Async (),
-    -- | The modules held by this executor.
-    inventory :: ExecutorInventory,
     -- | Last reported memory usage.
     --
     -- TODO should this not be the maxiumum?
