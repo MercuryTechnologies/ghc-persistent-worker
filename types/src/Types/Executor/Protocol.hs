@@ -78,9 +78,13 @@ data ExecutorsError =
   |
   -- | The child's answer could not be decoded.
   Undecodable Text
+  |
+  -- | The evaluation isn't eligible for precompiled bytecode.
+  StagedGbcFailed Text
   deriving stock (Eq, Show)
 
 displayExecutorsError :: ExecutorsError -> Text
 displayExecutorsError = \case
   Unreachable err -> "Executor unreachable: " <> err
   Undecodable err -> "Could not decode the child's result: " <> err
+  StagedGbcFailed err -> "Cannot run staged bytecode: " <> err
