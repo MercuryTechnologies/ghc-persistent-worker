@@ -168,6 +168,14 @@ data ExecutorStatus =
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
 
+-- | Identify a stdio stream for processes.
+data OutputStream =
+  Stdout
+  |
+  Stderr
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (Binary, FromJSON, ToJSON)
+
 -- | Describe the action that should be performed for a given target in 'TaskTrigger'.
 data TaskKind =
   Metadata
@@ -315,6 +323,15 @@ data Event =
   |
   -- | The executor process has stopped or was terminated.
   ExecutorGone { executor :: ExecutorId }
+  |
+  -- | A line written to stdout or stderr in an executor process.
+  -- If possible, the corresponding task is determined by thread ID.
+  ExecutorOutput {
+    executor :: ExecutorId,
+    task :: Maybe RequestId,
+    stream :: OutputStream,
+    line :: Text
+  }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary)
 

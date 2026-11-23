@@ -78,6 +78,7 @@ time. After it come the events as they're published:
 | `CompileEnd`     | The step ends, with its exit code and messages             |
 | `ExecutorUpdate` | An executor reports its process id, memory and tasks       |
 | `ExecutorGone`   | An executor stopped or was terminated                      |
+| `ExecutorOutput` | An executor writes a line to stdout or stderr              |
 | `PhaseStart`     | A GHC phase starts for a target                            |
 | `PhaseEnd`       | The phase ends, with its duration                          |
 | `LogMessage`     | The worker logs a message at `--log-level-events` or above |
@@ -94,6 +95,11 @@ The steps of one request share its `requestId`. For an `Execute` task, `CompileS
 
 For other tasks, `process` and `noMain` are `False`, and `result` and `maxMemory` are
 `Nothing`.
+
+An `ExecutorOutput` carries the executor, the `stream` (`Stdout` or `Stderr`), the `line`
+without its newline, and the `task`, the `requestId` of the task whose thread wrote it. The
+`task` is `Nothing` for output of a thread that runs no task, such as a thread the evaluated
+code forked or the executor's main thread.
 
 Each client has a queue of its own, of at most 10000 events. When a client reads too slowly
 and its queue is full, the events that follow are dropped for that client alone, until it
