@@ -55,6 +55,8 @@ library
     Types.Either
     Types.Env
     Types.Evaluation.Args
+    Types.Evaluation.Deps
+    Types.Evaluation.Gbc
     Types.Evaluation.Report
     Types.Executor.Protocol
     Types.Executor.Transport
