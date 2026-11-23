@@ -18,7 +18,7 @@ import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
 import Types.Executor.Protocol (EvaluationResult, ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError)
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError, emptyExecutorInventory)
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
@@ -65,7 +65,7 @@ acquireExecutor canReuse env executorId =
         Just (Left err) ->
           throwText (displayExecutorProcessError err)
         Just (Right executor) -> do
-          let state = ManagedExecutor {executor, thread, memory = memoryUsageZero}
+          let state = ManagedExecutor {executor, thread, inventory = emptyExecutorInventory, memory = memoryUsageZero}
           pure (executors & executorLens executorId ?~ state, state)
 
     startupTimeout = 4
