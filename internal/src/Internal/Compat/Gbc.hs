@@ -10,10 +10,13 @@ import GHC.Driver.DynFlags (DynFlags (..))
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Driver.Errors.Types (GhcMessage)
 import GHC.Fingerprint (Fingerprint)
+import GHC.Linker.Types (LoaderState (..))
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.Error (Messages)
+import GHC.Types.Name (Name)
 import GHC.Types.SourceError (throwErrors)
 import GHC.Unit.Module.Deps (Usage (..))
+import GHC.Unit.Module.Env (moduleEnvToList)
 import GHC.Unit.Module.Location (pattern ModLocation)
 import GHC.Unit.Module.ModDetails (ModDetails (..))
 import GHC.Unit.Module.ModIface (ModIface, mi_module)
@@ -27,15 +30,20 @@ import Types.Compat.Gbc (HomeByteCode)
 
 import GHC.ByteCode.Serialize (readBinByteCode)
 import GHC.Driver.Main (initWholeCoreBindings)
-import GHC.Linker.Types (LinkableWith (..))
+import GHC.Linker.Types (BytecodeLoaderState (..), BytecodeState (..), LinkableWith (..), LinkerEnv (..))
 import GHC.Runtime.Interpreter (loadDLLs)
+import GHC.Types.Name (nameModule_maybe)
+import GHC.Types.Name.Env (nonDetNameEnvElts)
 import GHC.Types.SourceError (initSourceErrorContext)
 import GHC.Unit.Home.ModInfo (HomeModLinkable (..))
 import GHC.Unit.Module.Status (RecompBytecodeLinkable (..), RecompLinkables (..))
+import GHC.Unit.Types (GenModule (..), interactiveUnit)
 
 #else
 
-import GHC.Linker.Types (Linkable (..), LinkablePart (..))
+import GHC.ByteCode.Types (CompiledByteCode (..), unlinkedBCOName)
+import GHC.Data.FlatBag (elemsFlatBag)
+import GHC.Linker.Types (Linkable (..), LinkablePart (..), linkableBCOs)
 import GHC.Runtime.Interpreter (loadDLL)
 
 #if defined(MWB)
@@ -101,6 +109,9 @@ interfaceLinkableTime :: ModLocation -> IO UTCTime
 interfaceLinkableTime location =
   maybe getCurrentTime pure =<< interfaceTime location
 
+-- | The names of the top-level BCOs of the modules whose bytecode the loader has linked.
+loadedModuleBcoNames :: LoaderState -> [(Module, [Name])]
+
 -- | Load a shared library into the interpreter.
 loadSharedLibrary :: Interp -> FilePath -> IO (Either String ())
 
@@ -123,6 +134,11 @@ interfaceTime = undefined
 loadByteCodeFile = undefined
 
 coreByteCode = undefined
+
+-- The loader state only retains usage info for loaded linkables, so the names of the top-level BCOs are recovered
+-- from the closures the linker registered for the module.
+-- Splice expressions are loaded as modules in the interactive unit, which are omitted.
+loadedModuleBcoNames = undefined
 
 loadSharedLibrary = undefined
 
@@ -147,6 +163,12 @@ loadByteCodeFile _ _ _ = pure Nothing
 coreByteCode hsc_env location iface details wcb = do
   time <- interfaceLinkableTime location
   Just <$> loadWholeCoreBindings hsc_env iface details (Linkable time (mi_module iface) [CoreBindings wcb])
+
+loadedModuleBcoNames LoaderState {bcos_loaded} =
+  [(m, bcoNames linkable) | (m, linkable) <- moduleEnvToList bcos_loaded]
+  where
+    bcoNames lnk =
+      [unlinkedBCOName bco | cbc <- linkableBCOs lnk, bco <- elemsFlatBag (bc_bcos cbc)]
 
 loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLL interp so_file
 
