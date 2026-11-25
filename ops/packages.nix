@@ -395,7 +395,7 @@
       when = [
         {
           condition = "flag(mwb)";
-          cpp-options = ["-DMWB" "-DUNIT_INDEX" "-DDOWNSWEEP_CACHE"];
+          cpp-options = ["-DMWB" "-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DOSPATH_PKGDB"];
         }
         {
           condition = "flag(downsweep-cache)";
@@ -415,7 +415,7 @@
         }
         {
           condition = "flag(gbc)";
-          cpp-options = ["-DGBC" "-DLINKABLES"];
+          cpp-options = ["-DGBC" "-DLINKABLES" "-DOSPATH_PKGDB"];
         }
       ];
 

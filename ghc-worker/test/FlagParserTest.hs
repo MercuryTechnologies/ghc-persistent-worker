@@ -28,10 +28,8 @@ import GHC.Unit (stringToUnitId)
 import GHC.Utils.Error (pprMessages)
 import GHC.Utils.Outputable (Outputable (..), showPprUnsafe)
 import Hedgehog (TestT, assert, evalEither, failure, (===))
+import Internal.Compat.PkgDb (toPkgDbPath)
 import Internal.DynFlags.Parse (parseDynFlags)
-#if !MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
-import System.OsPath.Extra (toOsPath)
-#endif
 import Test.Run (assertJust, unitTest)
 import Test.Tasty (DependencyType (AllFinish), TestTree, dependentTestGroup)
 
@@ -46,11 +44,7 @@ instance Show DbRef where
     PkgDbPath path -> show path
 
 dbRef :: String -> DbRef
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
-dbRef path = DbRef (PkgDbPath path)
-#else
-dbRef path = DbRef (PkgDbPath (toOsPath path))
-#endif
+dbRef = DbRef . toPkgDbPath
 
 newtype DbFlag =
   DbFlag PackageDBFlag
