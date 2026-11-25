@@ -59,14 +59,15 @@ import Types.BuildPlan (
   Dep (..),
   ModuleKey,
   PackageDep (..),
-  PackageKey,
+  PackageKey (..),
   Preprocessor (..),
   moduleKey,
   packageKey,
   summaryModuleKey,
   )
 import Types.CachedDeps (JsonFs (..))
-import Types.Imports (Import (..), ImportLevel, Imports, singleImport)
+import qualified Data.Text as Text
+import Types.Imports (Import (..), ImportLevel, ImportUnit (..), Imports (..), singleImport)
 
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
@@ -183,6 +184,16 @@ moduleImportsByKey hsc_env graph external =
 
     externalImport (unit, name, level) =
       singleImport (JsonFs unit) Import {name = JsonFs name, level, boot = False}
+
+-- | Each unit that the imports name, with its package name.
+importUnits :: UniqMap UnitId PackageKey -> Map ModuleKey Imports -> [ImportUnit]
+importUnits unitNames imports =
+  [
+    ImportUnit {unitId = JsonFs unit, package = Text.pack name}
+    |
+    unit <- Set.toList (Set.fromList [u | Imports m <- Map.elems imports, JsonFs u <- Map.keys m]),
+    let PackageKey name = packageName unitNames unit
+  ]
 
 -- | Classify a module graph node for the build plan.
 --
@@ -337,8 +348,9 @@ buildPlanModules fields perModuleFlags staticUnits hsc_env graph = do
       staticDeps = fmap (fmap ordNub) . fst <$> parts
       toolchainDeps = snd <$> parts
   bpModules <- Map.fromList <$> liftIO (traverse (buildPlanModule env perModuleFlags) modules)
+  let imports = moduleImportsByKey hsc_env graph (snd <$> external)
   pure $
-    assembleFields fields (moduleImportsByKey hsc_env graph (snd <$> external)) toolchainDeps
+    assembleFields fields imports (importUnits env.unitNames imports) toolchainDeps
       (mergePackageDeps staticDeps bpModules)
   where
     (env, modules) = buildPlanEnv hsc_env graph
@@ -348,6 +360,7 @@ buildPlanModules fields perModuleFlags staticUnits hsc_env graph = do
       || FieldPackageDeps `elem` fields
       || FieldCache `elem` fields
       || FieldImports `elem` fields
+      || FieldUnits `elem` fields
       || not (Set.null staticUnits)
 
 downsweepWithCache :: HscEnv -> IO ([DriverMessages], ModuleGraph)

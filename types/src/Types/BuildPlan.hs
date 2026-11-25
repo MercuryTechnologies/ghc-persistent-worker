@@ -20,7 +20,7 @@ import GHC.Unit.Module.ModSummary (isBootSummary)
 import GHC.Utils.Outputable (Outputable (..), text)
 import System.OsPath.Extra (OsPath)
 import Types.CachedDeps (CachedModule, CachedUnit (..), JsonFs (..))
-import Types.Imports (Imports)
+import Types.Imports (ImportUnit, Imports)
 
 data Dep =
   Dep {
@@ -146,7 +146,10 @@ data BuildPlanSchema =
     -- form of the same edges, without levels, is @module_graph@ for modules of
     -- the unit and @package_deps@ for other units, kept until buck2-haskell
     -- reads @imports@ instead.
-    imports :: Maybe (Map ModuleKey Imports)
+    imports :: Maybe (Map ModuleKey Imports),
+    -- | The units that the field @imports@ mentions, each with its package name,
+    -- which buck2-haskell uses to identify dependencies on other units.
+    units :: Maybe [ImportUnit]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)

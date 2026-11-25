@@ -12,6 +12,7 @@ import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Set as Set
 import Data.Set (Set)
+import Data.String (fromString)
 import GHC (DynFlags (..), Ghc, GhcMode (..), ModuleName, Target (..), getSession, mkModuleName)
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Unit (UnitId, stringToUnitId)
@@ -32,13 +33,17 @@ import Test.Tasty (TestTree, testGroup)
 import Types.Args (Args (..), BuildPlanField (..), buildPlanAll, emptyArgs)
 import Types.BuildPlan (BuildPlan (..), BuildPlanJson (..), BuildPlanSchema (..))
 import Types.CachedDeps (CachedModule (..), JsonFs (..))
-import Types.Imports (Import (..), ImportLevel (..), Imports, singleImport)
+import Types.Imports (Import (..), ImportLevel (..), ImportUnit (..), Imports, singleImport)
 
 jmn :: String -> JsonFs ModuleName
 jmn = JsonFs . mkModuleName
 
 jui :: String -> JsonFs UnitId
 jui = JsonFs . stringToUnitId
+
+-- | A unit whose package name is its unit id.
+unitNamed :: String -> ImportUnit
+unitNamed name = ImportUnit {unitId = jui name, package = fromString name}
 
 -- | Imports at the normal level, not from boot files, as unit and module names.
 normalImports :: [(String, String)] -> Imports
@@ -126,7 +131,8 @@ expected1 =
       ("U1M1", CachedModule {source = toOsPath "U1M1.hs", flags = [], imports = imports1 "U1M1"}),
       ("U1M2", CachedModule {source = toOsPath "U1M2.hs", flags = [], imports = imports1 "U1M2"})
     ],
-    imports = Just [("U1M1", imports1 "U1M1"), ("U1M2", imports1 "U1M2")]
+    imports = Just [("U1M1", imports1 "U1M1"), ("U1M2", imports1 "U1M2")],
+    units = Just [unitNamed "base", unitNamed "unit1"]
   }
   where
     imports1 = \case
@@ -161,7 +167,8 @@ expected2 oneshot =
       ("U2M1", CachedModule {source = toOsPath "U2M1.hs", flags = [], imports = imports2 "U2M1"}),
       ("U2M2", CachedModule {source = toOsPath "U2M2.hs", flags = [], imports = imports2 "U2M2"})
     ],
-    imports = Just [("U2M1", imports2 "U2M1"), ("U2M2", imports2 "U2M2")]
+    imports = Just [("U2M1", imports2 "U2M1"), ("U2M2", imports2 "U2M2")],
+    units = Just [unitNamed "base", unitNamed "unit1", unitNamed "unit2"]
   }
   where
     -- In one-shot mode, unit1 is outside the build, and its module comes from

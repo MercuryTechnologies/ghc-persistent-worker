@@ -15,6 +15,7 @@ module Types.Imports (
   ImportLevel (..),
   Import (..),
   Imports (..),
+  ImportUnit (..),
   singleImport,
   importsToList,
 ) where
@@ -145,3 +146,25 @@ instance ToJSON Imports where
 
 instance FromJSON Imports where
   parseJSON v = Imports . fmap Set.fromList <$> parseJSON v
+
+-- | A unit that is mentioned in the imports field of the build plan. Includes
+-- the package name, as GHC's @-dep-json@ writes a unit:
+-- @{"unit-id": ..., "package-name": ...}@. Imports are by unit id, and a build
+-- tool that knows packages by name can read the package name here.
+data ImportUnit =
+  ImportUnit {
+    unitId :: JsonFs UnitId,
+    package :: Text
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON ImportUnit where
+  toJSON ImportUnit {unitId, package} =
+    object ["unit-id" .= unitId, "package-name" .= package]
+
+  toEncoding ImportUnit {unitId, package} =
+    pairs ("unit-id" .= unitId <> "package-name" .= package)
+
+instance FromJSON ImportUnit where
+  parseJSON =
+    withObject "ImportUnit" \ o -> ImportUnit <$> o .: "unit-id" <*> o .: "package-name"

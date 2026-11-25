@@ -25,7 +25,7 @@ import Types.BuildPlan (
   unionPackageDepsDeep,
   )
 import Types.CachedDeps (CachedModule (..), JsonFs (..))
-import Types.Imports (Imports)
+import Types.Imports (ImportUnit, Imports)
 
 --- | Modules available for import downstream.
 fieldExposedModules :: Map ModuleKey BuildPlanModule -> Set ModuleKey
@@ -99,11 +99,13 @@ assembleFields ::
   -- | Each module's imports, one per edge of its node, in the shape of GHC's
   -- @-dep-json@.
   Map ModuleKey Imports ->
+  -- | The units those imports name, with their package names.
+  [ImportUnit] ->
   -- | The toolchain dependencies.
   Map ModuleKey (Map UnitId (PackageKey, [ModuleName])) ->
   Map ModuleKey BuildPlanModule ->
   BuildPlanJson
-assembleFields fields imports toolchainDeps modules =
+assembleFields fields imports units toolchainDeps modules =
   BuildPlanJson {
     legacy = fieldIf FieldLegacy (mergePackageDeps toolchainDeps modules),
     schema = BuildPlanSchema {
@@ -114,7 +116,8 @@ assembleFields fields imports toolchainDeps modules =
       toolchain_deps = fieldIf FieldToolchainDeps toolchainDepsPayload,
       th_modules = fieldIf FieldThModules (fieldThModules modules),
       cache = fieldIf FieldCache (fieldCache imports modules),
-      imports = fieldIf FieldImports imports
+      imports = fieldIf FieldImports imports,
+      units = fieldIf FieldUnits units
     }
   }
   where

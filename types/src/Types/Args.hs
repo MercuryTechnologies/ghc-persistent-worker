@@ -61,6 +61,10 @@ data BuildPlanField =
   -- levels.
   FieldImports
   |
+  -- | The units that are mentioned in the "imports" field of a build plan,
+  -- each with its package name, as GHC's @-dep-json@ lists them.
+  FieldUnits
+  |
   -- | The schema used before the restructuring.
   FieldLegacy
   deriving stock (Eq, Show, Ord, Enum, Bounded)
@@ -76,6 +80,7 @@ buildPlanKey = \case
   FieldThModules -> "th_modules"
   FieldCache -> "cache"
   FieldImports -> "imports"
+  FieldUnits -> "units"
   FieldLegacy -> "legacy"
 
 -- | When @--fields@ wasn't specified or is @all@, this is the default.

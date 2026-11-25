@@ -12,7 +12,14 @@ import GHC.Unit (UnitId (..))
 import Hedgehog (assert, (===))
 import Test.Run (unitTest)
 import Test.Tasty (TestTree, testGroup)
-import Types.Imports (Import (..), ImportLevel (..), Imports, importsToList, singleImport)
+import Types.Imports (
+  Import (..),
+  ImportLevel (..),
+  ImportUnit (..),
+  Imports,
+  importsToList,
+  singleImport,
+  )
 
 -- | The @imports@ of every module in the expected output of GHC master's test
 -- @mkdepend_mhu01a@ (@testsuite/tests/driver/mkdepend@), three home units with
@@ -72,5 +79,10 @@ test_imports =
       let written = "{\"a\":[{\"module\":\"M\",\"level\":\"normal\",\"boot\":false}]}"
       Aeson.eitherDecode @Imports written === Right (singleImport "a" (imp "M" NormalLevel False))
       let unknown = "{\"a\":[{\"module\":\"M\",\"level\":\"type\"}]}"
-      assert (isLeft (Aeson.eitherDecode @Imports unknown))
+      assert (isLeft (Aeson.eitherDecode @Imports unknown)),
+
+    unitTest "writes a unit as GHC does, with its package name" do
+      let unit = ImportUnit {unitId = "text-2.1-abc", package = "text"}
+      Aeson.encode unit === "{\"unit-id\":\"text-2.1-abc\",\"package-name\":\"text\"}"
+      Aeson.eitherDecode (Aeson.encode unit) === Right unit
   ]
