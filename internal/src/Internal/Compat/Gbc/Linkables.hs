@@ -68,8 +68,12 @@ type ResolvedLinkDeps = ([LinkableUsage], [Module], [UnitId], UniqDSet UnitId)
 findExactModuleIn hsc_env _ module_ =
   findExactModule hsc_env module_ NotBoot
 
--- TODO: Placeholder for the GBC build until CL 3608 implements it.
-resolveHomeLinkDeps = undefined
+resolveHomeLinkDeps addByteCode hsc_env opts pls srcSpan mods = do
+  resolved@(_, needed, _, _) <- resolveLinkDeps opts pls srcSpan mods
+  homeMods <- catMaybes <$> traverse (`lookupHugByModule` hsc_env.hsc_unit_env.ue_home_unit_graph) needed
+  when (ldUseByteCode opts) do
+    traverse_ addByteCode homeMods
+  pure (resolved, homeMods)
 
 #elif defined(LINKABLES)
 
