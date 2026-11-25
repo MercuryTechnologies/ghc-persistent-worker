@@ -6,15 +6,12 @@ import Data.Functor ((<&>))
 import Data.List (isPrefixOf)
 import Data.Maybe (mapMaybe)
 import GHC (isExternalName, moduleNameFS)
-import GHC.ByteCode.Types (bc_bcos, unlinkedBCOName)
 import GHC.Data.FastString (FastString)
-import GHC.Data.FlatBag (elemsFlatBag)
-import GHC.Linker.Types (Loader (..), LoaderState (..), linkableBCOs)
 import GHC.Runtime.Interpreter.Types (Interp (..))
-import GHC.Unit.Module.Env (moduleEnvToList)
 import GHC.Unit.Types (GenModule (..), unitFS)
 import GHC.Utils.Outputable (showPprUnsafe)
 import Hedgehog (TestT, evalMaybe)
+import Internal.Compat.Gbc (loadedModuleBcoNames)
 import Internal.Compat.Linkables (support_Linkables)
 import Test.Data.Env (TestEnv (..))
 import qualified Types.Args as Args
@@ -25,6 +22,7 @@ import Types.Settings (Settings (..), setFeature)
 import qualified Types.State as State
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
+import GHC.Linker.Types (Loader (..))
 
 enableLazyByteCode :: TestEnv -> TestEnv
 enableLazyByteCode testEnv =
@@ -48,8 +46,8 @@ envLoader env = do
 loadedBcos :: Env -> TestT IO [(FastString, FastString, [String])]
 loadedBcos env = do
   Loader lsVar <- evalMaybe =<< liftIO (envLoader env)
-  LoaderState {bcos_loaded} <- evalMaybe =<< liftIO (readMVar lsVar)
-  pure [modBcos m (bcoNames linkable) | (m, linkable) <- moduleEnvToList bcos_loaded]
+  ls <- evalMaybe =<< liftIO (readMVar lsVar)
+  pure [modBcos m ns | (m, ns) <- loadedModuleBcoNames ls]
   where
     modBcos m ns =
       (unitFS m.moduleUnit, moduleNameFS m.moduleName, mapMaybe interestingName ns)
@@ -60,6 +58,3 @@ loadedBcos env = do
       = Just (showPprUnsafe name)
       | otherwise
       = Nothing
-
-    bcoNames lnk =
-      [unlinkedBCOName bco | cbc <- linkableBCOs lnk, bco <- elemsFlatBag (bc_bcos cbc)]
