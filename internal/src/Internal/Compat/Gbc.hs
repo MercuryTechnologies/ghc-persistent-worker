@@ -131,7 +131,9 @@ pattern UsageHomeModuleCode name uid hash <-
 
 interfaceTime location = modificationTimeIfExists (ml_hi_file_ospath location)
 
-loadByteCodeFile = undefined
+loadByteCodeFile hsc_env location module_ =
+  modificationTimeIfExists (ml_bytecode_file_ospath location) >>= traverse \ time ->
+    Linkable time module_ <$> readBinByteCode hsc_env (ml_bytecode_file location)
 
 coreByteCode = undefined
 
