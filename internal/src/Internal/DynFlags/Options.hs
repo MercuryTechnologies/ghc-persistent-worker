@@ -32,6 +32,7 @@ import GHC.Driver.Flags (WarningGroup, warnFlagNames, warningGroupName, warningG
 import GHC.Driver.Session (FlagSpec (..), fFlags, setGeneralFlag', setTmpDir, unSetGeneralFlag', updOptLevel)
 import GHC.Unit (stringToUnit, stringToUnitId)
 import GHC.Unit.Module.Warnings (WarningCategory (..), defaultWarningCategory)
+import Internal.Compat.Gbc (setBytecodeDir, setBytecodeSuf)
 import Internal.DynFlags.Update (
   ExtensionUpdate,
   addCppFlag,
@@ -237,6 +238,8 @@ parseOptionSpec =
     "stubdir" -> arg (\ v d -> d {stubDir = Just v})
     "hiedir" -> arg (\ v d -> d {hieDir = Just v})
     "dumpdir" -> arg (\ v d -> d {dumpDir = Just v})
+    "gbcsuf" -> maybe unknown arg setBytecodeSuf
+    "gbcdir" -> maybe unknown arg setBytecodeDir
     "this-unit-id" -> arg (\ v d -> d {homeUnitId_ = stringToUnitId v})
     "j" -> optSwitch id
     "package-env" -> arg (\ v d -> d {packageEnv = Just v})
