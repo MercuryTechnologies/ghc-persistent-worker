@@ -1,4 +1,4 @@
-{-# LANGUAGE CPP #-}
+{-# LANGUAGE CPP, PatternSynonyms #-}
 
 -- | Compatibility with GHCs that have bytecode artifact support.
 module Internal.Compat.Gbc where
@@ -6,8 +6,12 @@ module Internal.Compat.Gbc where
 import Control.Monad.IO.Class (MonadIO)
 import GHC.Driver.DynFlags (DynFlags (..))
 import GHC.Driver.Errors.Types (GhcMessage)
+import GHC.Fingerprint (Fingerprint)
 import GHC.Types.Error (Messages)
 import GHC.Types.SourceError (throwErrors)
+import GHC.Unit.Module.Deps (Usage (..))
+import GHC.Unit.Types (UnitId)
+import Language.Haskell.Syntax.Module.Name (ModuleName)
 
 #if defined(GBC)
 
@@ -22,6 +26,12 @@ throwErrorsFor :: MonadIO m => DynFlags -> Messages GhcMessage -> m a
 -- | Setters for the bytecode file suffix and directory options, @-gbcsuf@ and @-gbcdir@, if GHC supports them.
 setBytecodeSuf, setBytecodeDir :: Maybe (String -> DynFlags -> DynFlags)
 
+-- | 'Usage's store hashes for transitive dependencies on modules from which the dependent actually uses names.
+-- With GBC, those hash the bytecode instead of interfaces.
+pattern UsageHomeModuleCode :: ModuleName -> UnitId -> Fingerprint -> Usage
+
+{-# COMPLETE UsagePackageModule, UsageHomeModule, UsageFile, UsageHomeModuleCode, UsageMergedRequirement #-}
+
 #if defined(GBC)
 
 throwErrorsFor = undefined
@@ -30,6 +40,12 @@ setBytecodeSuf = undefined
 
 setBytecodeDir = undefined
 
+pattern UsageHomeModuleCode name uid hash <-
+  UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
+  where
+    UsageHomeModuleCode name uid hash =
+      UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
+
 #else
 
 throwErrorsFor _ = throwErrors
@@ -37,5 +53,11 @@ throwErrorsFor _ = throwErrors
 setBytecodeSuf = Nothing
 
 setBytecodeDir = Nothing
+
+pattern UsageHomeModuleCode name uid hash <-
+  UsageHomeModuleInterface {usg_mod_name = name, usg_unit_id = uid, usg_iface_hash = hash}
+  where
+    UsageHomeModuleCode name uid hash =
+      UsageHomeModuleInterface {usg_mod_name = name, usg_unit_id = uid, usg_iface_hash = hash}
 
 #endif

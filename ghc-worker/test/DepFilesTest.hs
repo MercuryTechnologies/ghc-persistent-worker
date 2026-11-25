@@ -1,4 +1,4 @@
-{-# LANGUAGE CPP #-}
+{-# LANGUAGE CPP, PatternSynonyms #-}
 
 module DepFilesTest where
 
@@ -21,6 +21,7 @@ import GHC.Unit.Module.ModIface (ModIface, emptyFullModIface, set_mi_usages)
 #endif
 import GHC.Unit.Types (Definite (..), GenUnit (..), UnitId)
 import GhcWorker.CompileResult (usedDepFiles)
+import Internal.Compat.Gbc (pattern UsageHomeModuleCode)
 import Hedgehog (TestT, (===))
 import Test.Run (unitTest)
 import Test.Tasty (TestTree, testGroup)
@@ -72,11 +73,7 @@ test_usedDepFiles = do
     }]
 
   ["out/Dep.dyn_hi"] ===
-    files [UsageHomeModuleInterface {
-      usg_mod_name = dep,
-      usg_unit_id = uid,
-      usg_iface_hash = fingerprint0
-    }]
+    files [UsageHomeModuleCode dep uid fingerprint0]
 
   -- We do not expect an entry for an external package module. The -hidir flag is needed to derive the path anyways.
   [] ===

@@ -1,4 +1,4 @@
-{-# LANGUAGE CPP #-}
+{-# LANGUAGE CPP, PatternSynonyms #-}
 
 module GhcWorker.CompileResult where
 
@@ -15,6 +15,7 @@ import GHC.Unit.Module.Deps (Usage (..))
 import GHC.Unit.Module.ModIface (ModIface, mi_usages)
 import Internal.AbiHash (AbiHash (..))
 import Internal.Cache.Hpt (canonicalInterfacePath)
+import Internal.Compat.Gbc (pattern UsageHomeModuleCode)
 import System.OsPath.Extra (fromOsPath)
 import Types.BuckArgs (BuckArgs (..))
 
@@ -66,7 +67,7 @@ usedDepFiles hsc_env iface =
       UsageHomeModule {usg_mod_name, usg_unit_id} -> abiHashFile usg_unit_id usg_mod_name
       -- This includes the TH case where GHC compares mi_iface_hash, not just the ABI.
       -- -fprefer-byte-code is required for correctness.
-      UsageHomeModuleInterface {usg_mod_name, usg_unit_id} -> interfaceFile usg_unit_id usg_mod_name
+      UsageHomeModuleCode usg_mod_name usg_unit_id _ -> interfaceFile usg_unit_id usg_mod_name
       UsageMergedRequirement {usg_mod} -> abiHashFileOf usg_mod
       -- We assume that addDependentFiles are correctly tracked separately as srcs_deps in the buck2 rules.
       -- At the time of writing, adding additional paths causes errors when these
