@@ -484,6 +484,12 @@
           default = false;
         };
 
+        gbc = {
+          description = "GHC contains the bytecode artifacts (.gbc) backport";
+          manual = true;
+          default = false;
+        };
+
       };
 
       when = [
@@ -506,6 +512,10 @@
         {
           condition = "flag(ghc-debug)";
           cpp-options = ["-DGHC_DEBUG"];
+        }
+        {
+          condition = "flag(gbc)";
+          cpp-options = ["-DGBC" "-DLINKABLES"];
         }
       ];
 

@@ -31,7 +31,7 @@ import GHC.Utils.Panic (throwGhcExceptionIO)
 
 #endif
 
-#if !MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
+#if !MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) || defined(GBC)
 
 import System.OsPath.Extra (toOsPath)
 
@@ -68,7 +68,7 @@ readStaticUnits (CachedBuildPlans units) =
 staticUnitDatabase :: [(UnitId, [ModuleName])] -> UnitDatabase UnitId
 staticUnitDatabase units =
   UnitDatabase {
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
+#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
     unitDatabasePath = "<static-dep-units>",
 #else
     unitDatabasePath = toOsPath "<static-dep-units>",

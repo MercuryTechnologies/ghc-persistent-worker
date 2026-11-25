@@ -34,6 +34,11 @@ flag linkables
   manual: True
   default: False
 
+flag gbc
+  description: GHC contains the bytecode artifacts (.gbc) backport
+  manual: True
+  default: False
+
 common all
   ghc-options: -Wall -Widentities -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wredundant-constraints -Wunused-type-patterns -Wunused-packages
   default-language: GHC2021
@@ -71,6 +76,9 @@ common all
 
   if (flag(linkables))
       cpp-options: -DLINKABLES
+
+  if (flag(gbc))
+      cpp-options: -DGBC -DLINKABLES
 
 library
     import: all

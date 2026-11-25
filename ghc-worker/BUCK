@@ -14,6 +14,7 @@ flags = select({
 
 flag_config = {
     "mwb": ["-DMWB", "-DDOWNSWEEP_CACHE", "-DUNIT_INDEX"],
+    "gbc": ["-DGBC", "-DLINKABLES"],
     "ghc-debug": ["-DGHC_DEBUG"],
     "debug": ["-D__DEBUG__"],
 }
@@ -85,7 +86,8 @@ haskell_binary(
         extension_flags(default_language, default_extensions + other_extensions) +
         other_common_ghc_options +
         ["-O2"]  +
-        select_map(flags, lambda fs: cpp_flags_when("mwb" in fs, ["MWB", "DOWNSWEEP_CACHE", "UNIT_INDEX"])),
+        select_map(flags, lambda fs: cpp_flags_when("mwb" in fs, ["MWB", "DOWNSWEEP_CACHE", "UNIT_INDEX"])) +
+        select_map(flags, lambda fs: cpp_flags_when("gbc" in fs, ["GBC", "LINKABLES"])),
     linker_flags = ["-O2", "-threaded", "-rtsopts"] + rts_flags,
     strip_prefix = ["app"],
     deps = [
