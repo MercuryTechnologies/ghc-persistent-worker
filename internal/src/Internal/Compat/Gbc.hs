@@ -135,7 +135,12 @@ loadByteCodeFile hsc_env location module_ =
   modificationTimeIfExists (ml_bytecode_file_ospath location) >>= traverse \ time ->
     Linkable time module_ <$> readBinByteCode hsc_env (ml_bytecode_file location)
 
-coreByteCode = undefined
+coreByteCode hsc_env location iface details wcb = do
+  time <- interfaceLinkableTime location
+  (.homeMod_bytecode) <$> initWholeCoreBindings hsc_env iface details RecompLinkables {
+    recompLinkables_bytecode = WholeCoreBindingsLinkable (Linkable time (mi_module iface) wcb),
+    recompLinkables_object = Nothing
+  }
 
 -- The loader state only retains usage info for loaded linkables, so the names of the top-level BCOs are recovered
 -- from the closures the linker registered for the module.
