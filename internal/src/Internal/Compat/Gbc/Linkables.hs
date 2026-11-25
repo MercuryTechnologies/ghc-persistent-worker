@@ -65,8 +65,8 @@ resolveHomeLinkDeps ::
 
 type ResolvedLinkDeps = ([LinkableUsage], [Module], [UnitId], UniqDSet UnitId)
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-findExactModuleIn = undefined
+findExactModuleIn hsc_env _ module_ =
+  findExactModule hsc_env module_ NotBoot
 
 -- TODO: Placeholder for the GBC build until CL 3608 implements it.
 resolveHomeLinkDeps = undefined

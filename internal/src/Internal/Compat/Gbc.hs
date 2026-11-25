@@ -117,14 +117,11 @@ loadSharedLibrary :: Interp -> FilePath -> IO (Either String ())
 
 #if defined(GBC)
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-throwErrorsFor = undefined
+throwErrorsFor dflags = throwErrors (initSourceErrorContext dflags)
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-setBytecodeSuf = undefined
+setBytecodeSuf = Just \ bytecodeSuf d -> d {bytecodeSuf}
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-setBytecodeDir = undefined
+setBytecodeDir = Just \ v d -> d {bytecodeDir = Just v}
 
 pattern UsageHomeModuleCode name uid hash <-
   UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
@@ -132,8 +129,7 @@ pattern UsageHomeModuleCode name uid hash <-
     UsageHomeModuleCode name uid hash =
       UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-interfaceTime = undefined
+interfaceTime location = modificationTimeIfExists (ml_hi_file_ospath location)
 
 -- TODO: Placeholder for the GBC build until CL 3605 implements it.
 loadByteCodeFile = undefined
@@ -147,8 +143,7 @@ coreByteCode = undefined
 -- TODO: Placeholder for the GBC build until CL 3607 implements it.
 loadedModuleBcoNames = undefined
 
--- TODO: Placeholder for the GBC build until CL 3603 implements it.
-loadSharedLibrary = undefined
+loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLLs interp [so_file]
 
 #else
 

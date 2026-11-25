@@ -44,6 +44,20 @@
           bootCompiler = "ghc9103";
         };
       };
+
+      mercury-ghc9141-gbc = {
+        nixpkgs = "ghc9141";
+        source.build = {
+          url = "https://github.com/MercuryTechnologies/ghc";
+          version = "9.14.1";
+          flavour = "release+split_sections+ipe";
+          # mercury-ghc9141 with Gerrit CLs 3804-3806 on top,
+          # branch: wavewave/20261219-mercury-ghc9141-gbc
+          rev = "9ce60dd7c664f0edef50589a2ca6bd02881aa7a0";
+          hash = "sha256-WI0eDZ1Up+jwcSLbiVb/G+CHDnR/IOOXuZNvt+bI/SE=";
+          bootCompiler = "ghc9103";
+        };
+      };
     };
 
     nixpkgs = {

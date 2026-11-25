@@ -24,7 +24,7 @@ import qualified Data.ByteString as ByteString
 import qualified Data.ByteString.Char8 as Char8
 import GHC.Driver.DynFlags (DynFlags (..), PackageDBFlag (..), PkgDbRef (..))
 
-#if defined(MWB)
+#if defined(MWB) || defined(GBC)
 import System.OsPath.Extra (fromUtf8Bytes)
 #else
 import qualified Data.Text as Text
@@ -67,7 +67,7 @@ applyPackageDbFlags dbs dflags =
 
 -- | The path's reference, already evaluated, so that nothing converts it later.
 pathRef :: ByteString -> PkgDbRef
-#if defined(MWB)
+#if defined(MWB) || defined(GBC)
 pathRef path = PkgDbPath $! fromUtf8Bytes path
 #else
 pathRef path = PkgDbPath $! Text.unpack (Text.decodeUtf8 path)

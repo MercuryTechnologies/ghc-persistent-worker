@@ -95,6 +95,9 @@ staticUnitInfo unit modules =
     unitExtDepLibsGhc = [],
     unitLibraryDirs = [],
     unitLibraryDynDirs = [],
+#if defined(GBC)
+    unitLibraryBytecodeDirs = [],
+#endif
     unitExtDepFrameworks = [],
     unitExtDepFrameworkDirs = [],
     unitLinkerOptions = [],

@@ -6,7 +6,7 @@ import qualified BuildPlanTest.Test1 (test_buildPlan)
 import qualified BuildPlanTest.Test2 (test_buildPlan)
 import BuildThTest (test_buildTh)
 import ExtraLibsTest (test_extraLibs)
-#if defined(LINKABLES)
+#if defined(LINKABLES) && !defined(GBC)
 import ByteCodeCacheTest (test_evictBySize, test_touchNoEviction)
 #endif
 import CacheUnitsTest (test_cacheUnits)
@@ -36,9 +36,10 @@ import Test.Tasty (
   )
 
 -- | The bytecode cache is only populated when GHC provides the @hsc_linkables@ hook.
+-- With GBC, the link dependencies don't carry bytecode, so the cache isn't tracked yet.
 byteCodeCacheTests :: [TestTree]
 
-#if defined(LINKABLES)
+#if defined(LINKABLES) && !defined(GBC)
 
 byteCodeCacheTests = [test_touchNoEviction, test_evictBySize]
 
