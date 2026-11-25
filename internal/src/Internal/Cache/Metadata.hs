@@ -47,7 +47,7 @@ import GHC.Unit.Home.Graph (unitEnv_insert, unitEnv_keys)
 import GHC.Unit.Home.PackageTable (emptyHomePackageTable)
 import GHC.Unit.Module.Graph (ModuleGraphNode (..), ModuleNodeInfo (..), NodeKey (..), mnKey)
 import GHC.Utils.Outputable (comma, hcat, ppr, punctuate, quotes, text, (<+>))
-import Internal.Compat.GHC914 (externalUnitEdges, externalUnitNodes, moduleNodeEdge)
+import Internal.Compat.GHC914 (externalUnitNodes, levelledEdges, levelledExternalUnitEdges)
 import Internal.Compat.UnitIndex (initUnits)
 import Internal.DynFlags (buckLocation, parseFlags, setupPath)
 import Internal.DynFlags.Parse (parseDynFlags)
@@ -160,34 +160,34 @@ loadCachedModule
   (JsonFs modName)
   CachedModule {source, flags, imports} = do
   (node, flagsEntry) <- createNode source modName
-  pure (ModuleNode ((moduleNodeEdge <$> Set.toList moduleDeps) ++ unitDeps) node, flagsEntry)
+  pure (ModuleNode (levelledEdges moduleDeps ++ unitDeps) node, flagsEntry)
   where
-    -- Every import is restored at the normal level, as it was before the
-    -- cache recorded levels. Boot imports are not restored: a unit's boot
-    -- modules come back as ordinary modules, under their keys with the
+    -- Each import is an edge at its level, so the restored node has the
+    -- edges of the node GHC builds. Boot imports are not restored: a unit's
+    -- boot modules come back as ordinary modules, under their keys with the
     -- suffix @-boot@.
     restored =
       [
-        (depUnit, name)
+        (depUnit, name, level)
         |
-        (JsonFs depUnit, Import {name = JsonFs name, boot = False}) <- importsToList imports
+        (JsonFs depUnit, Import {name = JsonFs name, level, boot = False}) <- importsToList imports
       ]
 
     -- Edges to modules of the build: of this unit, or of a home unit restored before it.
     moduleDeps =
       Set.fromList
         [
-          NodeKey_Module (ModNodeKeyWithUid (GWIB depName NotBoot) depUnit)
+          (level, NodeKey_Module (ModNodeKeyWithUid (GWIB depName NotBoot) depUnit))
           |
-          (depUnit, depName) <- restored,
+          (depUnit, depName, level) <- restored,
           inBuild depUnit
         ]
 
     -- Edges to the units outside the build that the module imports, whose
     -- nodes 'externalUnitNodes' adds.
     unitDeps =
-      foldMap externalUnitEdges
-        (Set.fromList [depUnit | (depUnit, _) <- restored, not (inBuild depUnit)])
+      foldMap (uncurry (flip levelledExternalUnitEdges))
+        (Set.fromList [(depUnit, level) | (depUnit, _, level) <- restored, not (inBuild depUnit)])
 
     inBuild depUnit =
       depUnit == unit || Set.member depUnit (unitEnv_keys hsc_env.hsc_unit_env.ue_home_unit_graph)

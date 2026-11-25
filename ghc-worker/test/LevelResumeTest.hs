@@ -17,32 +17,44 @@
 -- * @mk 3@, which needs @Num Int@, an instance from @base@
 -- * @decls@, which needs no instance
 --
--- The tests compile the user's module in the worker in four ways, and check
--- the levels of its node's edges to the library, and whether it compiles:
+-- The tests compile the user's module in the worker in several ways, and
+-- check the levels of its node's edges to the library, and whether it
+-- compiles. A restored node must have the edges of the node GHC builds in one
+-- build:
 --
 -- * In one build, the node has the splice edge, and the module compiles. The
 --   cache entry the worker writes for the user records its import of the
 --   library at splice level, and no import of it at the normal level.
 --
--- * With both units restored from the cache, the node has one edge to the
---   library, at the normal level, as the restore keeps no levels. The splice
---   that needs the library's instance fails with a level error (GHC-28914),
---   as GHC finds nothing at level -1 through a normal edge. The splices that
---   need an instance from @base@, or no instance, compile.
+-- * With both units restored from the cache entries the worker wrote, the
+--   node has the splice edge only, as in one build. Each of the three splices
+--   compiles, with the incremental module graph and without it.
+--
+-- * With the library imported at both levels, or at quote level only, the
+--   restored node has the edges of one build, and the module compiles.
+--
+-- * With both units restored from cache entries that have every import at the
+--   normal level, as for a unit built without the worker, the node has one
+--   edge to the library, at the normal level. The splice that needs the
+--   library's instance fails with a level error (GHC-28914), as GHC finds
+--   nothing at level -1 through a normal edge.
 --
 -- * With only the library's unit restored, the user's unit runs its metadata
 --   step in the worker, which gives the node its splice edge, and the module
 --   compiles.
 --
--- * With both units restored and the incremental module graph disabled, the
---   node has the normal edge alone, and the splice that needs the library's
---   instance fails with the level error.
+-- The test harness writes cache entries from the project description, with
+-- every import at the normal level. The cases with levels copy in the user's
+-- entry from the build plan the worker wrote, as Buck stores it.
 module LevelResumeTest (test_levelResume) where
 
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
 import Control.Concurrent.MVar (readMVar)
+import Control.Exception (IOException, try)
+import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
+import Data.Foldable (for_)
 import Data.List (sort)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -75,7 +87,7 @@ import Test.Data.ProjectBuild (ProjectBuild (..), RebuildSet (..), ResumePlan (.
 import Test.Data.Scheduler (RequestFailure (..))
 import Test.Env (newResumeSessionEnv, newSessionEnv, withTestEnv)
 import Test.Gen.ProjectBuild (metaTask, moduleTask, sortSchedule)
-import Test.Path (moduleSourcePath, unitTmpDir)
+import Test.Path (cachedUnitPath, moduleSourcePath, unitTmpDir)
 import Test.ProjectBuild.Property (assertNoFailures)
 import Test.Resume (executeResumeBuild, setupResumeBuild)
 import Test.Run (unitTest)
@@ -147,8 +159,10 @@ sourceL =
     ]
 
 -- | The user, importing the library at splice level only, with one of the
--- three splices.
-data Splice = BaseInstance | HomeInstance | NameOnly
+-- three splices; or at both levels, with the splice that needs the library's
+-- instance and a normal use of the library's type; or at quote level only,
+-- with a quote of the library's constructor.
+data Splice = BaseInstance | HomeInstance | NameOnly | BothLevels | Quoted
   deriving stock (Eq, Show)
 
 sourceM :: Splice -> String
@@ -158,17 +172,30 @@ sourceM splice =
     "{-# LANGUAGE TemplateHaskell #-}",
     "module Unit2Module1 where",
     "",
-    "import splice Unit1Module1 (" ++ imports ++ ")",
+    imports,
+    normalImport,
     "",
     body
     ]
   where
-    (imports, body) = case splice of
+    normalImport = case splice of
+      BothLevels -> "import Unit1Module1 (Tag (..))"
+      _ -> ""
+
+    imports = case splice of
+      Quoted -> "import quote Unit1Module1 (Tag (..))"
+      _ -> "import splice Unit1Module1 (" ++ spliceImports ++ ")"
+
+    (spliceImports, body) = case splice of
       -- @Num Int@, from base
       BaseInstance -> ("mk", "mk 3")
       -- @Count Tag@, defined in the library
       HomeInstance -> ("mk, count, Tag (..)", "mk (count Tag)")
       NameOnly -> ("decls", "decls")
+      -- @Count Tag@ in the splice, and @Tag@ at the normal level too
+      BothLevels -> ("mk, count, Tag (..)", "mk (count Tag)\n\ntag :: Tag\ntag = Tag")
+      -- a function, so that the quote's type generalizes
+      Quoted -> ("", "quoted () = [| Tag |]")
 
 initialProject :: InitialProject
 initialProject =
@@ -253,15 +280,25 @@ oneBuild splice testEnv = do
   annotate ("levels of the library in the user's cache entry: " ++ show written)
   pure (levels, result, written)
 
--- | The levels of the user's imports of the library in the cache entry that
--- the worker wrote for it, in the build plan of the user's unit.
-writtenLevelsOfLibrary :: SessionEnv -> IO (Maybe [String])
-writtenLevelsOfLibrary env = do
-  plan <- Aeson.decodeFileStrict (fromOsPath planPath)
+-- | The user's cache entry in the build plan that the worker wrote in the
+-- user's unit's metadata step, if that step ran.
+writtenEntryOfUser :: SessionEnv -> IO (Maybe Aeson.Value)
+writtenEntryOfUser env = do
+  result <- try (Aeson.decodeFileStrict (fromOsPath planPath))
+  let plan = either (\ (_ :: IOException) -> Nothing) id result
   pure do
     Aeson.Object top <- plan
     Aeson.Object cache <- KeyMap.lookup "cache" top
-    entry <- KeyMap.lookup "Unit2Module1" cache
+    KeyMap.lookup "Unit2Module1" cache
+  where
+    planPath = env.tempDir </> unitTmpDir 2 </> toOsPath "dep.json"
+
+-- | The levels of the user's imports of the library in that entry.
+writtenLevelsOfLibrary :: SessionEnv -> IO (Maybe [String])
+writtenLevelsOfLibrary env = do
+  written <- writtenEntryOfUser env
+  pure do
+    entry <- written
     Aeson.Success CachedModule {imports} <- Just (Aeson.fromJSON entry)
     Just
       [
@@ -271,19 +308,42 @@ writtenLevelsOfLibrary env = do
         unitIdString unit.raw == "unit1",
         moduleNameString i.name.raw == "Unit1Module1"
       ]
+
+-- | Store the user's cache entry, as the worker wrote it in the build plan of
+-- the user's unit, in that unit's cache, as Buck stores it.
+copyWrittenEntry :: SessionEnv -> IO ()
+copyWrittenEntry env =
+  writtenEntryOfUser env >>= \case
+    Nothing -> pure ()
+    Just entry -> do
+      let path = fromOsPath (env.tempDir </> cachedUnitPath 2)
+      cachedUnit <- Aeson.decodeFileStrict path
+      for_ cachedUnit \ value -> Aeson.encodeFile path (setEntry entry (value :: Aeson.Value))
   where
-    planPath = env.tempDir </> unitTmpDir 2 </> toOsPath "dep.json"
+    setEntry entry = \case
+      Aeson.Object top
+        | Just (Aeson.Object cache) <- KeyMap.lookup "cache" top ->
+          let cache' = KeyMap.insert "Unit2Module1" entry cache
+          in Aeson.Object (KeyMap.insert "cache" (Aeson.Object cache') top)
+      other -> other
+
+-- | Whether the user's cache entry in a resume build is the one the worker
+-- wrote, with levels, or the test harness's, with every import at the normal
+-- level.
+data Levels = WrittenLevels | NormalLevels
+  deriving stock (Eq, Show)
 
 -- | Run the initial tasks in one worker, then the rest in a second worker that
 -- restores the first build's units from the cache. Return the levels of the
 -- user's edges to the library and the second build's result.
 resume ::
   (TestEnv -> TestEnv) ->
+  Levels ->
   Splice ->
   [BuildTask] ->
   TestEnv ->
   TestT IO ([String], BuildResult)
-resume adjust splice initialTasks testEnv = do
+resume adjust levels splice initialTasks testEnv = do
   env <- liftIO (newSessionEnv (adjust (enableLazyByteCode testEnv)))
   let buildSys = mkBuildSystem 1 env
       build = projectBuild initialTasks
@@ -292,11 +352,12 @@ resume adjust splice initialTasks testEnv = do
     buildSys.runInitialBuild build.schedule
   assertNoFailures "initial" initialResult
   cached <- liftIO (setupResumeBuild buildSys env build initialResult)
+  liftIO (when (levels == WrittenLevels) (copyWrittenEntry env))
   resumeEnv <- liftIO (newResumeSessionEnv env)
   result <- liftIO (executeResumeBuild buildSys resumeEnv build initialResult cached)
   annotate ("failure codes: " ++ show (failureCodes result))
-  levels <- levelsOfEdgesToLibrary resumeEnv
-  pure (levels, result)
+  edgeLevels <- levelsOfEdgesToLibrary resumeEnv
+  pure (edgeLevels, result)
 
 -- | The tasks of the initial build when both units are to be restored:
 -- everything but compiling the user.
@@ -330,41 +391,78 @@ test_levelResume =
         assertNoFailures "one build" result,
     withTestEnv \ getEnv ->
       unitTest
-        ( "restored from the cache, an import splice gives a normal edge, and a splice that "
-            ++ "needs the imported module's instance fails with a level error"
+        ( "restored from the cache, an import splice gives a splice edge only, and a splice "
+            ++ "that needs the imported module's instance compiles"
         )
         do
-          (levels, result) <- resume id HomeInstance bothRestored =<< liftIO getEnv
-          levels === ["NormalLevel"]
-          assert (levelError result),
+          (levels, result) <- resume id WrittenLevels HomeInstance bothRestored =<< liftIO getEnv
+          levels === ["SpliceLevel"]
+          assertNoFailures "restored with levels" result,
     withTestEnv \ getEnv ->
       unitTest "restored from the cache, a splice that needs an instance from base compiles" do
-        (levels, result) <- resume id BaseInstance bothRestored =<< liftIO getEnv
-        levels === ["NormalLevel"]
+        (levels, result) <- resume id WrittenLevels BaseInstance bothRestored =<< liftIO getEnv
+        levels === ["SpliceLevel"]
         assertNoFailures "instance from base" result,
     withTestEnv \ getEnv ->
       unitTest "restored from the cache, a splice that needs no instance compiles" do
-        (levels, result) <- resume id NameOnly bothRestored =<< liftIO getEnv
-        levels === ["NormalLevel"]
+        (levels, result) <- resume id WrittenLevels NameOnly bothRestored =<< liftIO getEnv
+        levels === ["SpliceLevel"]
         assertNoFailures "no instance" result,
+    withTestEnv \ getEnv ->
+      unitTest
+        ( "imported at both levels, the module has a normal edge and a splice edge to the "
+            ++ "import, in one build and restored from the cache"
+        )
+        do
+          (fresh, freshResult, written) <- oneBuild BothLevels =<< liftIO getEnv
+          fresh === ["NormalLevel", "SpliceLevel"]
+          written === Just ["NormalLevel", "SpliceLevel"]
+          assertNoFailures "one build" freshResult
+          (restored, result) <- resume id WrittenLevels BothLevels bothRestored =<< liftIO getEnv
+          restored === fresh
+          assertNoFailures "restored" result,
+    withTestEnv \ getEnv ->
+      unitTest
+        ( "imported at quote level, the module has a quote edge to the import, in one build "
+            ++ "and restored from the cache"
+        )
+        do
+          (fresh, freshResult, written) <- oneBuild Quoted =<< liftIO getEnv
+          fresh === ["QuoteLevel"]
+          written === Just ["QuoteLevel"]
+          assertNoFailures "one build" freshResult
+          (restored, result) <- resume id WrittenLevels Quoted bothRestored =<< liftIO getEnv
+          restored === fresh
+          assertNoFailures "restored" result,
+    withTestEnv \ getEnv ->
+      unitTest
+        ( "restored from entries with every import at the normal level, an import splice "
+            ++ "gives a normal edge, and a splice that needs the imported module's instance "
+            ++ "fails with a level error"
+        )
+        do
+          (levels, result) <- resume id NormalLevels HomeInstance bothRestored =<< liftIO getEnv
+          levels === ["NormalLevel"]
+          assert (levelError result),
     withTestEnv \ getEnv ->
       unitTest
         ( "with only the imported unit restored, the importing unit's metadata step gives "
             ++ "the splice edge, and the module compiles"
         )
         do
-          (levels, result) <- resume id HomeInstance libraryRestored =<< liftIO getEnv
+          (levels, result) <- resume id WrittenLevels HomeInstance libraryRestored =<< liftIO getEnv
           levels === ["SpliceLevel"]
           assertNoFailures "imported unit restored" result,
     withTestEnv \ getEnv ->
       unitTest
-        ( "restored without the incremental module graph, an import splice gives a normal "
-            ++ "edge, and the splice that needs the imported module's instance fails"
+        ( "restored without the incremental module graph, an import splice gives a splice "
+            ++ "edge, and the splice that needs the imported module's instance compiles"
         )
         do
-          (levels, result) <- resume noIncrModGraph HomeInstance bothRestored =<< liftIO getEnv
-          levels === ["NormalLevel"]
-          assert (levelError result)
+          (levels, result) <-
+            resume noIncrModGraph WrittenLevels HomeInstance bothRestored =<< liftIO getEnv
+          levels === ["SpliceLevel"]
+          assertNoFailures "restored without the incremental module graph" result
   ]
 
 #else

@@ -9,12 +9,13 @@ import GHC.Iface.Syntax (IfaceBindingX, IfaceMaybeRhs, IfaceTopBndrInfo)
 import GHC.LanguageExtensions (Extension)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey)
 import GHC.Unit.Types (UnitId)
+import Data.Set (Set)
+import qualified Data.Set as Set
 import qualified Types.Imports as Imports
 
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
 import Data.Functor ((<&>))
-import qualified Data.Set as Set
 import GHC.Driver.Env (hsc_units)
 import GHC.Driver.Flags (OnOff (..))
 import GHC.Types.Basic (ImportLevel (..))
@@ -28,7 +29,7 @@ import GHC.Unit.Module.Graph (
   NodeKey (..),
   edgeTargetKey,
   mgMapM,
-  mkNormalEdge,
+  mkModuleEdge,
   )
 import GHC.Unit.State (UnitState (..), lookupUnitId)
 import GHC.Unit.Types (toUnitId)
@@ -40,13 +41,6 @@ hscModuleGraph hsc_env = hsc_env.hsc_unit_env.ue_module_graph
 
 hscSetModuleGraph :: ModuleGraph -> HscEnv -> HscEnv
 hscSetModuleGraph ue_module_graph hsc_env = hsc_env {hsc_unit_env = hsc_env.hsc_unit_env {ue_module_graph}}
-
-moduleNodeEdge :: NodeKey -> ModuleNodeEdge
-moduleNodeEdge = mkNormalEdge
-
--- | A module's edge to an external unit it imports, at the normal level.
-externalUnitEdges :: UnitId -> [ModuleNodeEdge]
-externalUnitEdges unit = [mkNormalEdge (NodeKey_ExternalUnit unit)]
 
 edgeTarget :: ModuleNodeEdge -> NodeKey
 edgeTarget = edgeTargetKey
@@ -70,6 +64,21 @@ externalUnitKey :: NodeKey -> Maybe UnitId
 externalUnitKey = \case
   NodeKey_ExternalUnit unit -> Just unit
   _ -> Nothing
+
+-- | An edge at a level.
+levelledEdge :: Imports.ImportLevel -> NodeKey -> ModuleNodeEdge
+levelledEdge = \case
+  Imports.NormalLevel -> mkModuleEdge NormalLevel
+  Imports.SpliceLevel -> mkModuleEdge SpliceLevel
+  Imports.QuoteLevel -> mkModuleEdge QuoteLevel
+
+-- | A module's edge to an external unit it imports at a level.
+levelledExternalUnitEdges :: Imports.ImportLevel -> UnitId -> [ModuleNodeEdge]
+levelledExternalUnitEdges level unit = [levelledEdge level (NodeKey_ExternalUnit unit)]
+
+-- | The edges at their levels.
+levelledEdges :: Set (Imports.ImportLevel, NodeKey) -> [ModuleNodeEdge]
+levelledEdges = map (uncurry levelledEdge) . Set.toList
 
 textualImports :: (a, PkgQual, Located ModuleName) -> (PkgQual, Located ModuleName)
 textualImports (_, pkg, name) = (pkg, name)
@@ -142,13 +151,6 @@ hscModuleGraph hsc_env = hsc_env.hsc_mod_graph
 hscSetModuleGraph :: ModuleGraph -> HscEnv -> HscEnv
 hscSetModuleGraph hsc_mod_graph hsc_env = hsc_env {hsc_mod_graph}
 
-moduleNodeEdge :: NodeKey -> NodeKey
-moduleNodeEdge = id
-
--- | GHC 9.10's module graph has no edges to external units.
-externalUnitEdges :: UnitId -> [NodeKey]
-externalUnitEdges _ = []
-
 edgeTarget :: NodeKey -> NodeKey
 edgeTarget = id
 
@@ -163,6 +165,18 @@ textualImportLevel _ = Imports.NormalLevel
 -- | GHC 9.10 has no edges to external units.
 externalUnitKey :: NodeKey -> Maybe UnitId
 externalUnitKey _ = Nothing
+
+-- | GHC 9.10 has no import levels, so this is a plain edge.
+levelledEdge :: Imports.ImportLevel -> NodeKey -> NodeKey
+levelledEdge _ = id
+
+-- | GHC 9.10's module graph has no edges to external units.
+levelledExternalUnitEdges :: Imports.ImportLevel -> UnitId -> [NodeKey]
+levelledExternalUnitEdges _ _ = []
+
+-- | GHC 9.10 has no import levels: one edge to each target, whatever its levels.
+levelledEdges :: Set (Imports.ImportLevel, NodeKey) -> [NodeKey]
+levelledEdges = Set.toList . Set.map snd
 
 textualImports :: (PkgQual, Located ModuleName) -> (PkgQual, Located ModuleName)
 textualImports = id
