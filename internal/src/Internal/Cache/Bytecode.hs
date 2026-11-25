@@ -1,6 +1,7 @@
 -- | LRU tracking and unloading of lazily-loaded bytecode (the @lazyByteCode@ feature, see 'Types.FeatureFlags').
 module Internal.Cache.Bytecode where
 
+import Control.Exception (mask_)
 import Control.Monad (unless)
 import Data.Bifunctor (bimap)
 import Data.Foldable (foldr', for_, traverse_)
@@ -9,12 +10,15 @@ import qualified Data.Map.Strict as Map
 import GHC.ByteCode.Types (bc_bcos)
 import GHC.Data.FlatBag (sizeFlatBag)
 import GHC.Driver.Env (HscEnv, hscInterp)
+import GHC.Linker.Loader (initLoaderState)
 import GHC.Linker.Types (Linkable (..), linkableBCOs, linkableModule)
+import GHC.Runtime.Interpreter (Interp)
+import GHC.Types.Unique.DSet (mkUniqDSet)
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), UnitEnvGraph (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt, lookupHpt)
-import GHC.Unit.Types (Module, moduleName, moduleUnitId)
-import Internal.Compat.Unload (unloadModules)
+import GHC.Unit.Types (Module, isInteractiveModule, moduleName, moduleUnitId)
+import Internal.Compat.Unload (dropModules, modifyLoaderState_)
 import Types.State.Make (BcoCacheEntry (..), MakeState (..))
 
 -- | Count the number of BCOs in a 'Linkable' as a coarse proxy measure for memory usage.
@@ -58,6 +62,14 @@ splitEvictions limit entries =
     zip entries $
     scanl (+) 0 [entry.size | (_, entry) <- entries]
 
+-- | Drop the given modules from the interpreter's loader state, initialising it if necessary.
+-- Interactive modules are ignored.
+unloadModules :: Interp -> HscEnv -> [Module] -> IO ()
+unloadModules interp hsc_env mods =
+  mask_ do
+    initLoaderState interp hsc_env
+    modifyLoaderState_ interp $ dropModules interp (mkUniqDSet (filter (not . isInteractiveModule) mods))
+
 -- | If the tracked total size of 'bcoCache' exceeds the given limit, unload the least recently used excess entries:
 --
 -- - Clear the bytecode fields in the HPT for the affected modules
@@ -66,7 +78,7 @@ evictBcoCache :: HscEnv -> Int -> MakeState -> IO MakeState
 evictBcoCache hsc_env limit make = do
   unless (null evicted) do
     traverse_ (dropFromHpt make.hug . fst) evicted
-    unloadModules (hscInterp hsc_env) hsc_env (fst <$> evicted) (linkable . snd <$> kept)
+    unloadModules (hscInterp hsc_env) hsc_env (fst <$> evicted)
   pure make {bcoCache = Map.fromList kept}
   where
     (kept, evicted) = splitEvictions limit sorted
