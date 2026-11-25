@@ -86,7 +86,7 @@
 
   latestEnv = extra: defaultEnv (extra ++ [(overrides_mwb_flag ["linkables"])]) // {
     package-set.extends = "mercury-ghc9101";
-    ghci.args = ["-DMWB" "-DDOWNSWEEP_CACHE" "-DUNIT_INDEX" "-DLINKABLES"];
+    ghci.args = ["-DMWB" "-DDOWNSWEEP_CACHE" "-DUNIT_INDEX" "-DLINKABLES" "-DOSPATH_PKGDB"];
   };
 
   mkGithub = {force, source, nodoc, ...}: {owner ? "tek", repo, rev, hash, path ? ""}:

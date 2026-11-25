@@ -66,7 +66,7 @@ common all
       cpp-options: -D__DEBUG__
 
   if (flag(mwb))
-      cpp-options: -DMWB -DDOWNSWEEP_CACHE -DUNIT_INDEX -DLINKABLES
+      cpp-options: -DMWB -DDOWNSWEEP_CACHE -DUNIT_INDEX -DLINKABLES -DOSPATH_PKGDB
 
   if (flag(downsweep-cache))
       cpp-options: -DDOWNSWEEP_CACHE
@@ -78,7 +78,7 @@ common all
       cpp-options: -DLINKABLES
 
   if (flag(gbc))
-      cpp-options: -DGBC -DLINKABLES
+      cpp-options: -DGBC -DLINKABLES -DOSPATH_PKGDB
 
 library
     import: all
@@ -98,6 +98,7 @@ library
                       Internal.Compat.ModuleGraph.GHC910
                       Internal.Compat.ModuleGraph.GHC914
                       Internal.Compat.ModuleGraph.Reachability
+                      Internal.Compat.PkgDb
                       Internal.Compat.UnitIndex
                       Internal.Compile.Make
                       Internal.Compile.Phase

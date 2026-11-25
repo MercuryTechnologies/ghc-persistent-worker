@@ -1,5 +1,3 @@
-{-# LANGUAGE CPP #-}
-
 -- | Functions used for setting flags when parsing CLI args that aren't exported from "GHC.Driver.Session".
 --
 -- Most of these are very similar to the originals.
@@ -24,7 +22,6 @@ import GHC.Driver.DynFlags (
   PackageArg,
   PackageDBFlag (..),
   PackageFlag (..),
-  PkgDbRef (..),
   gopt_set,
   gopt_unset,
   lang_set,
@@ -52,12 +49,7 @@ import GHC.Platform.Ways (Way (..), addWay, wayGeneralFlags, wayUnsetGeneralFlag
 import GHC.Settings (ToolSettings (..))
 import GHC.Unit.Module.Warnings (WarningCategory)
 import Internal.Compat.GHC914 (impliedXFlags)
-
-#if defined(MWB)
-
-import System.OsPath (unsafeEncodeUtf)
-
-#endif
+import Internal.Compat.PkgDb (toPkgDbPath)
 
 splitPaths :: ByteString -> [String]
 splitPaths spec = filter (not . null) (utf8ToStr <$> ByteString.split ':' spec)
@@ -72,19 +64,9 @@ updateLibraryPaths :: ByteString -> DynFlags -> DynFlags
 updateLibraryPaths arg dflags =
   dflags {libraryPaths = dflags.libraryPaths ++ splitPaths arg}
 
-#if defined(MWB)
-
 addPackageDB :: String -> DynFlags -> DynFlags
 addPackageDB path dflags =
-  dflags {packageDBFlags = PackageDB (PkgDbPath (unsafeEncodeUtf path)) : packageDBFlags dflags}
-
-#else
-
-addPackageDB :: String -> DynFlags -> DynFlags
-addPackageDB path dflags =
-  dflags {packageDBFlags = PackageDB (PkgDbPath path) : packageDBFlags dflags}
-
-#endif
+  dflags {packageDBFlags = PackageDB (toPkgDbPath path) : packageDBFlags dflags}
 
 addCppFlag :: String -> String -> DynFlags -> DynFlags
 addCppFlag flag value dflags =
