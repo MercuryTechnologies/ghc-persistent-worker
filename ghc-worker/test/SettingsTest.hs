@@ -1,3 +1,5 @@
+{-# LANGUAGE CPP #-}
+
 -- | The worker's settings: the features in a set, the functions that read and change one, the
 -- defaults, and the names the CLI parses.
 module SettingsTest (test_settings) where
@@ -30,7 +32,8 @@ cliNames =
     ("concurrent-init-units", FeatureConcurrentInitUnits),
     ("instrument", FeatureInstrument),
     ("lazy-byte-code", FeatureLazyByteCode),
-    ("incr-mod-graph", FeatureIncrModGraph)
+    ("incr-mod-graph", FeatureIncrModGraph),
+    ("gbc", FeatureGbc)
   ]
 
 -- | Each name parses to its feature, every feature has a name, and anything else is refused.
@@ -52,6 +55,10 @@ test_defaults =
       [FeatureFixedNodesCache, FeatureConcurrentInitUnits, FeatureIncrModGraph]
       ++
       [FeatureLazyByteCode | support_Linkables]
+#if defined(GBC)
+      ++
+      [FeatureGbc]
+#endif
       )
     defaultSettings.lazyByteCodeCacheLimit === Nothing
 
