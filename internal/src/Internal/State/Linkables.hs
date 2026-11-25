@@ -12,20 +12,17 @@ import Types.State (WorkerState)
 import Control.Concurrent (modifyMVar, modifyMVar_)
 import Data.Foldable (traverse_)
 import GHC (Module)
-import GHC.Driver.Config.Finder (initFinderOpts)
-import GHC.Driver.Env (hscInterp, hsc_home_unit, hsc_units)
+import GHC.Driver.Env (hscInterp)
 import GHC.Driver.Env.Types (HscEnv (..))
-import GHC.Linker.Deps (LinkDepsOpts, LinkModule (..), ldUseByteCode, resolveLinkDeps, selectLinkDeps)
+import GHC.Linker.Deps (LinkDepsOpts, selectLinkDeps)
 import GHC.Linker.Loader (initLinkDepsOpts)
 import qualified GHC.Linker.Types
-import GHC.Linker.Types (LinkDeps, Linkable (..), Linkables (Linkables), LoaderState)
+import GHC.Linker.Types (LinkDeps, Linkables (Linkables), LoaderState)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.SrcLoc (SrcSpan)
-import GHC.Types.Unique.DSet (UniqDSet)
-import GHC.Unit (UnitId, moduleUnitId)
-import GHC.Unit.Finder (findExactModule)
-import GHC.Unit.Finder.Types (FinderCache, FinderOpts, InstalledFindResult (..))
-import GHC.Unit.Home.Graph (HomeUnitEnv (..), HomeUnitGraph, UnitEnvGraph, unitEnv_lookup_maybe)
+import GHC.Unit (moduleUnitId)
+import GHC.Unit.Finder.Types (InstalledFindResult (..))
+import GHC.Unit.Home.Graph (HomeUnitEnv (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt)
 import GHC.Unit.Module.Location (ModLocation)
@@ -34,13 +31,16 @@ import GHC.Unit.Types (toUnitId)
 import GHC.Utils.Outputable (parens, ppr, (<+>))
 import Internal.Cache.Bytecode (touchBcoCache)
 import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
+import Internal.Compat.Gbc.Linkables (
+  ResolvedLinkDeps,
+  findExactModuleIn,
+  resolveHomeLinkDeps,
+  )
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
-import Language.Haskell.Syntax.ImpExp (IsBootInterface (..))
 import Types.Compat.Gbc (HomeByteCode)
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
-
 
 -- | An absent 'ModLocation' should be fatal even if we don't end up loading bytecode, since we always add it to the
 -- Finder when restoring from cache.
@@ -56,12 +56,6 @@ requireLocation hsc_env module_ = \case
   where
     emitError msg =
       workerErrorIO hsc_env ("Lazy bytecode loader could not find location of" <+> ppr module_ <+> parens msg)
-
-withFinder :: HscEnv -> HomeUnitGraph -> (FinderCache -> FinderOpts -> UnitEnvGraph FinderOpts -> a) -> a
-withFinder hsc_env hug f =
-  f hsc_env.hsc_FC (initFinderOpts hsc_env.hsc_dflags) other_fopts
-  where
-    other_fopts = initFinderOpts . homeUnitEnv_dflags <$> hug
 
 -- | Load bytecode from an interface given an HPT entry.
 --
@@ -90,7 +84,7 @@ lazyLoadByteCode logger stateVar hsc_env hmi = do
     maybe (pure (state, Nothing)) (insertBytecode state) bytecode
   where
     findLocation hug = do
-      result <- withFinder hsc_env hug findExactModule (hsc_units hsc_env) (Just homeUnit) (toUnitId <$> module_) NotBoot
+      result <- findExactModuleIn hsc_env hug (toUnitId <$> module_)
       requireLocation hsc_env module_ result
 
     reloadBytecode location = do
@@ -108,8 +102,6 @@ lazyLoadByteCode logger stateVar hsc_env hmi = do
 
     insertIntoHpt new hue = addHomeModInfoToHpt new (homeUnitEnv_hpt hue)
 
-    homeUnit = hsc_home_unit hsc_env
-
     module_ = mi_module hmi.hm_iface
 
 -- | If the link target is a home module that's missing bytecode (because it was restored from cache), load it from the
@@ -120,13 +112,13 @@ addLazyByteCode ::
   Logger ->
   MVar WorkerState ->
   HscEnv ->
-  LinkModule ->
-  IO LinkModule
+  HomeModInfo ->
+  IO HomeModInfo
 addLazyByteCode logger stateVar hsc_env = \case
-  LinkHomeModule hmi@HomeModInfo {hm_linkable = HomeModLinkable {homeMod_bytecode = Nothing}} -> do
+  hmi@HomeModInfo {hm_linkable = HomeModLinkable {homeMod_bytecode = Nothing}} -> do
     homeMod_bytecode <- lazyLoadByteCode logger stateVar hsc_env hmi
-    pure (LinkHomeModule hmi {hm_linkable = hmi.hm_linkable {homeMod_bytecode}})
-  lm -> pure lm
+    pure hmi {hm_linkable = hmi.hm_linkable {homeMod_bytecode}}
+  hmi -> pure hmi
 
 -- | Load the extra libraries of the units of the given modules.
 --
@@ -135,11 +127,11 @@ addLazyByteCode logger stateVar hsc_env = \case
 -- them already, before GHC evaluated any code.
 -- This is a second guard on the link itself, for a link that does not go through
 -- that hook, such as evaluating bytecode in a module's context (e.g. for testing).
-ensureLibraries :: MVar WorkerState -> HscEnv -> Interp -> [LinkModule] -> IO ()
-ensureLibraries stateVar hsc_env interp deps =
+ensureLibraries :: MVar WorkerState -> HscEnv -> Interp -> [HomeModInfo] -> IO ()
+ensureLibraries stateVar hsc_env interp homeMods =
   loadUnitLibraries stateVar hsc_env interp unitIds
   where
-    unitIds = [moduleUnitId (mi_module hm_iface) | LinkHomeModule HomeModInfo {hm_iface} <- deps]
+    unitIds = [moduleUnitId (mi_module hm_iface) | HomeModInfo {hm_iface} <- homeMods]
 
 -- | Wrap the native 'resolveLinkDeps' to lazily load bytecode for all home modules that lack it.
 linkablesResolve ::
@@ -150,15 +142,11 @@ linkablesResolve ::
   LoaderState ->
   SrcSpan ->
   [Module] ->
-  IO ([Linkable], [LinkModule], UniqDSet UnitId, [UnitId])
+  IO ResolvedLinkDeps
 linkablesResolve logger stateVar hsc_env opts pls srcSpan mods = do
-  (loaded, needed, neededUnits, units) <- resolveLinkDeps opts pls srcSpan mods
-  neededWithLazy <-
-    if ldUseByteCode opts
-    then traverse (addLazyByteCode logger stateVar hsc_env) needed
-    else pure needed
-  ensureLibraries stateVar hsc_env (hscInterp hsc_env) neededWithLazy
-  pure (loaded, neededWithLazy, neededUnits, units)
+  (resolved, homeMods) <- resolveHomeLinkDeps (addLazyByteCode logger stateVar hsc_env) hsc_env opts pls srcSpan mods
+  ensureLibraries stateVar hsc_env (hscInterp hsc_env) homeMods
+  pure resolved
 
 -- | Wrap the native 'selectLinkDeps' to update the BCO tracking metadata.
 linkablesSelect ::
@@ -166,7 +154,7 @@ linkablesSelect ::
   LinkDepsOpts ->
   Interp ->
   SrcSpan ->
-  ([Linkable], [LinkModule], UniqDSet UnitId, [UnitId]) ->
+  ResolvedLinkDeps ->
   IO LinkDeps
 linkablesSelect stateVar opts interp srcSpan resolved = do
   deps <- selectLinkDeps opts interp srcSpan resolved

@@ -93,6 +93,7 @@ library
                       Internal.Compat.FixedNodes
                       Internal.Compat.GHC914
                       Internal.Compat.Gbc
+                      Internal.Compat.Gbc.Linkables
                       Internal.Compat.Linkables
                       Internal.Compat.ModuleGraph
                       Internal.Compat.ModuleGraph.GHC910
