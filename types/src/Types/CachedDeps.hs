@@ -1,79 +1,24 @@
 {-# LANGUAGE DeriveAnyClass #-}
 
-module Types.CachedDeps where
+module Types.CachedDeps (
+  module Types.CachedDeps,
+  module Types.JsonFs,
+) where
 
 import Data.Aeson (
   FromJSON (..),
-  FromJSONKey (..),
-  FromJSONKeyFunction (..),
   ToJSON (..),
-  ToJSONKey (..),
-  withArray,
   withObject,
-  withText,
   (.:),
   (.:?),
   )
-import Data.Coerce (Coercible, coerce)
-import Data.Foldable (fold, toList)
-import Data.Functor.Contravariant (contramap)
+import Data.Foldable (fold)
 import Data.Map.Strict (Map)
-import Data.String (IsString (..))
-import Data.Text (Text)
-import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import GHC (ModuleName (..))
-import GHC.Data.FastString (FastString, bytesFS, mkFastString, mkFastStringByteString)
 import GHC.Generics (Generic)
 import GHC.Unit (UnitId (..))
-import GHC.Utils.Outputable (showPprUnsafe)
 import System.OsPath.Extra (OsPath, toOsPath)
-
-newtype JsonFs a =
-  JsonFs { raw :: a }
-  deriving stock (Eq, Ord)
-
-instance Coercible a FastString => Show (JsonFs a) where
-  show = showPprUnsafe @FastString . coerce
-
-jsonFsFromText ::
-  Coercible a FastString =>
-  Text ->
-  JsonFs a
-jsonFsFromText =
-  JsonFs . coerce . mkFastStringByteString . encodeUtf8
-
-jsonFsToText ::
-  Coercible a FastString =>
-  JsonFs a ->
-  Text
-jsonFsToText =
-  decodeUtf8 . bytesFS . coerce
-
-jsonFsFromString ::
-  Coercible a FastString =>
-  String ->
-  JsonFs a
-jsonFsFromString =
-  JsonFs . coerce . mkFastString
-
-instance Coercible a FastString => IsString (JsonFs a) where
-  fromString = jsonFsFromString
-
-instance Coercible a FastString => FromJSON (JsonFs a) where
-  parseJSON = withText "JsonFs" (pure . jsonFsFromText)
-
-instance Coercible a FastString => ToJSON (JsonFs a) where
-  toJSON = toJSON . jsonFsToText
-
-instance Coercible a FastString => ToJSONKey (JsonFs a) where
-  toJSONKey = contramap jsonFsToText toJSONKey
-
-instance Coercible a FastString => FromJSONKey (JsonFs a) where
-  fromJSONKey =
-    FromJSONKeyText jsonFsFromText
-
-  fromJSONKeyList =
-    FromJSONKeyValue (withArray "JsonFs" (traverse (withText "JsonFs" (pure . jsonFsFromText)) . toList))
+import Types.JsonFs
 
 -- | A cross-package dependency within the project provided by Buck.
 data CachedDep =
