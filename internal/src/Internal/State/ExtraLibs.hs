@@ -25,6 +25,7 @@ module Internal.State.ExtraLibs (
   prepareLoader,
   withLibraryLoading,
   initializePlugins,
+  loadLibrary,
 ) where
 
 import Control.Concurrent (MVar, readMVar)
@@ -42,12 +43,13 @@ import GHC.Driver.Hooks (Hooks (..))
 import GHC.Driver.Main (hscCompileCoreExpr')
 import GHC.Driver.Monad (Ghc, getSession)
 import GHC.Platform (platformSOName)
-import GHC.Runtime.Interpreter (Interp, initObjLinker, loadDLL)
+import GHC.Runtime.Interpreter (Interp, initObjLinker)
 import GHC.Runtime.Loader (initializeSessionPlugins)
 import GHC.Unit (UnitId)
 import GHC.Unit.State (UnitState (..))
 import GHC.Utils.CliOption (Option (..))
 import GHC.Utils.Outputable (text, (<+>))
+import Internal.Compat.Gbc (loadSharedLibrary)
 import Internal.Error (workerErrorIO)
 import Internal.State (modifyMakeState)
 import System.Directory (findFile)
@@ -148,7 +150,7 @@ loadLibrary hsc_env interp lib_paths lib = do
   findFile lib_paths so_name >>= \case
     Nothing -> emitError ("Library not found: " <+> text so_name)
     Just so_file ->
-      loadDLL interp so_file >>= \case
+      loadSharedLibrary interp so_file >>= \case
         Left err -> emitError (text err)
         Right _ -> pure ()
   where
