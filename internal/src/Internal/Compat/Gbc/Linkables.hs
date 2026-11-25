@@ -5,9 +5,11 @@ module Internal.Compat.Gbc.Linkables where
 
 #if defined(LINKABLES)
 
+import Data.Maybe (mapMaybe)
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Linker.Deps (LinkDepsOpts, ldUseByteCode, resolveLinkDeps)
 import qualified GHC.Linker.Types
+import GHC.Linker.Types (LinkDeps)
 import GHC.Linker.Types (LoaderState (..))
 import GHC.Types.SrcLoc (SrcSpan)
 import GHC.Types.Unique.DSet (UniqDSet)
@@ -17,6 +19,7 @@ import GHC.Unit.Home.Graph (HomeUnitGraph)
 import GHC.Unit.Home.ModInfo (HomeModInfo)
 import GHC.Unit.Types (InstalledModule)
 import GHC.Unit.Types (Module, UnitId)
+import Internal.Cache.Bytecode (linkableBcoUsage)
 import Language.Haskell.Syntax.ImpExp (IsBootInterface (NotBoot))
 
 #endif
@@ -25,17 +28,19 @@ import Language.Haskell.Syntax.ImpExp (IsBootInterface (NotBoot))
 
 import Control.Monad (when)
 import Data.Foldable (traverse_)
+import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import GHC.Linker.Types (LinkableUsage)
 import GHC.Unit.Env (UnitEnv (..))
 import GHC.Unit.Home.Graph (lookupHugByModule)
+import GHC.Unit.Module.Deps (LinkablePartUsage (..))
 
 #elif defined(LINKABLES)
 
 import GHC.Driver.Config.Finder (initFinderOpts)
 import GHC.Driver.Env (hsc_home_unit, hsc_units)
 import GHC.Linker.Deps (LinkModule (..))
-import GHC.Linker.Types (Linkable (..), LinkablePart (..), linkableBCOs)
+import GHC.Linker.Types (Linkable (..))
 import GHC.Unit.Home.Graph (HomeUnitEnv (..))
 
 #endif
@@ -44,6 +49,9 @@ import GHC.Unit.Home.Graph (HomeUnitEnv (..))
 
 -- | Query the Finder for a home module's location.
 findExactModuleIn :: HscEnv -> HomeUnitGraph -> InstalledModule -> IO InstalledFindResult
+
+-- | Modules whose bytecode was used by a link, with BCO counts for those that were newly loaded.
+linkDepsBcoUsage :: LinkDeps -> [(Module, Maybe Int)]
 
 -- | Hook into the native 'resolveLinkDeps' to execute the supplied callback to lazily load missing bytecode.
 --
@@ -68,6 +76,21 @@ type ResolvedLinkDeps = ([LinkableUsage], [Module], [UnitId], UniqDSet UnitId)
 findExactModuleIn hsc_env _ module_ =
   findExactModule hsc_env module_ NotBoot
 
+-- Usages of already loaded linkables don't carry the bytecode, so their size is unknown.
+linkDepsBcoUsage deps =
+  [
+    (m, Map.lookup m needed)
+    | usage <- deps.ldAllLinkables
+    , any isByteCode usage.linkableParts
+    , let m = usage.linkableModule
+  ]
+  where
+    needed = Map.fromList (mapMaybe linkableBcoUsage deps.ldNeededLinkables)
+
+    isByteCode = \case
+      ByteCodeLinkablePartUsage {} -> True
+      FileLinkablePartUsage {} -> False
+
 resolveHomeLinkDeps addByteCode hsc_env opts pls srcSpan mods = do
   resolved@(_, needed, _, _) <- resolveLinkDeps opts pls srcSpan mods
   homeMods <- catMaybes <$> traverse (`lookupHugByModule` hsc_env.hsc_unit_env.ue_home_unit_graph) needed
@@ -84,6 +107,9 @@ findExactModuleIn hsc_env hug module_ =
     (Just (hsc_home_unit hsc_env)) module_ NotBoot
   where
     other_fopts = initFinderOpts . homeUnitEnv_dflags <$> hug
+
+linkDepsBcoUsage deps =
+  fmap Just <$> mapMaybe linkableBcoUsage deps.ldAllLinkables
 
 resolveHomeLinkDeps addByteCode _ opts pls srcSpan mods = do
   (loaded, needed, neededUnits, units) <- resolveLinkDeps opts pls srcSpan mods

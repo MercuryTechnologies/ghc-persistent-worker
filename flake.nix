@@ -38,19 +38,6 @@
           url = "https://github.com/MercuryTechnologies/ghc";
           version = "9.14.1";
           flavour = "release+split_sections+ipe";
-          # branch: wavewave/20260930-unit-index-cache
-          rev = "87d8b8f7016021f96fe6f6ea90d7d55543bb4b41";
-          hash = "sha256-z7VUe3swBmbU6uggjWHTnZ73YqLj6LEDN587qvOJO/g=";
-          bootCompiler = "ghc9103";
-        };
-      };
-
-      mercury-ghc9141-gbc = {
-        nixpkgs = "ghc9141";
-        source.build = {
-          url = "https://github.com/MercuryTechnologies/ghc";
-          version = "9.14.1";
-          flavour = "release+split_sections+ipe";
           # branch: wip/torsten.schmits/worker-gbc-port
           rev = "990d0d1240a2ab2e6448b0f1ceca3fea6636151b";
           hash = "sha256-iWnVMRQPeXv0yJ2en7+Q4Nn7UuvcZL3Jy4D6ubd4woc=";

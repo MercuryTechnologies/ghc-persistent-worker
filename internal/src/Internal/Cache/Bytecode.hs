@@ -2,16 +2,18 @@
 module Internal.Cache.Bytecode where
 
 import Control.Exception (mask_)
-import Control.Monad (unless)
 import Data.Bifunctor (bimap)
-import Data.Foldable (foldr', for_, traverse_)
+import Data.Foldable (foldr', for_, toList, traverse_)
 import qualified Data.List as List
+import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import qualified Data.Map.Strict as Map
+import Data.Maybe (fromMaybe)
+import qualified Data.Set as Set
 import GHC.ByteCode.Types (bc_bcos)
 import GHC.Data.FlatBag (sizeFlatBag)
 import GHC.Driver.Env (HscEnv, hscInterp)
 import GHC.Linker.Loader (initLoaderState)
-import GHC.Linker.Types (Linkable (..), linkableBCOs, linkableModule)
+import GHC.Linker.Types (Linkable, linkableBCOs, linkableModule)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.Unique.DSet (mkUniqDSet)
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), UnitEnvGraph (..), unitEnv_lookup_maybe)
@@ -27,19 +29,27 @@ linkableBcoCount :: Linkable -> Int
 linkableBcoCount lnk =
   sum (fromIntegral . sizeFlatBag . bc_bcos <$> linkableBCOs lnk)
 
--- | Increase the access counter and update the LRU cache entries for each 'Linkable'.
-touchBcoCache :: [Linkable] -> MakeState -> MakeState
-touchBcoCache linkables make =
+-- | Module and BCO count of a 'Linkable' if it contains bytecode.
+linkableBcoUsage :: Linkable -> Maybe (Module, Int)
+linkableBcoUsage lnk
+  | null (linkableBCOs lnk) = Nothing
+  | otherwise = Just (linkableModule lnk, linkableBcoCount lnk)
+
+-- | Increase the access counter and update the LRU cache entries for each module that had its bytecode loaded or
+-- used.
+--
+-- The size is 'Nothing' when the linkable isn't available (because it was already loaded and the linker only reports
+-- its usage), in which case the last known size is retained.
+touchBcoCache :: [(Module, Maybe Int)] -> MakeState -> MakeState
+touchBcoCache usages make =
   make {
-    bcoCache = foldr' touch make.bcoCache withBcos,
+    bcoCache = foldr' touch make.bcoCache usages,
     bcoAccessCounter
   }
   where
-    withBcos = filter (not . null . linkableBCOs) linkables
+    touch (m, size) = Map.insert m BcoCacheEntry {lastAccess = bcoAccessCounter, size = resolveSize m size}
 
-    touch linkable = Map.insert linkable.linkableModule (newEntry linkable)
-
-    newEntry linkable = BcoCacheEntry {linkable, lastAccess = bcoAccessCounter, size = linkableBcoCount linkable}
+    resolveSize m = fromMaybe (maybe 0 (.size) (Map.lookup m make.bcoCache))
 
     bcoAccessCounter = make.bcoAccessCounter + 1
 
@@ -64,23 +74,32 @@ splitEvictions limit entries =
 
 -- | Drop the given modules from the interpreter's loader state, initialising it if necessary.
 -- Interactive modules are ignored.
-unloadModules :: Interp -> HscEnv -> [Module] -> IO ()
+unloadModules :: Interp -> HscEnv -> NonEmpty Module -> IO ()
 unloadModules interp hsc_env mods =
   mask_ do
     initLoaderState interp hsc_env
-    modifyLoaderState_ interp $ dropModules interp (mkUniqDSet (filter (not . isInteractiveModule) mods))
+    modifyLoaderState_ interp $ dropModules interp (mkUniqDSet (filter (not . isInteractiveModule) (toList mods)))
 
--- | If the tracked total size of 'bcoCache' exceeds the given limit, unload the least recently used excess entries:
---
--- - Clear the bytecode fields in the HPT for the affected modules
--- - Call 'unload' with the remaining modules (that function expects the kept modules, not the unloaded ones)
-evictBcoCache :: HscEnv -> Int -> MakeState -> IO MakeState
-evictBcoCache hsc_env limit make = do
-  unless (null evicted) do
-    traverse_ (dropFromHpt make.hug . fst) evicted
-    unloadModules (hscInterp hsc_env) hsc_env (fst <$> evicted)
-  pure make {bcoCache = Map.fromList kept}
+-- | Clear the bytecode fields in the HPT for the given evicted modules and drop them from the interpreter's loader
+-- state.
+unloadEvicted :: HscEnv -> MakeState -> NonEmpty (Module, BcoCacheEntry) -> IO MakeState
+unloadEvicted hsc_env make evicted = do
+  traverse_ (dropFromHpt make.hug . fst) evicted
+  unloadModules (hscInterp hsc_env) hsc_env modules
+  pure make {bcoCache = Map.withoutKeys make.bcoCache (Set.fromList (toList modules))}
   where
-    (kept, evicted) = splitEvictions limit sorted
+    modules = fst <$> evicted
 
-    sorted = reverse (List.sortOn (lastAccess . snd) (Map.toList make.bcoCache))
+-- | Variant of 'unloadEvicted' that no-ops if the list is empty.
+unloadEvictedList :: HscEnv -> MakeState -> [(Module, BcoCacheEntry)] -> IO MakeState
+unloadEvictedList hsc_env make evicted =
+  fromMaybe make <$> traverse (unloadEvicted hsc_env make) (nonEmpty evicted)
+
+-- | If the tracked total size of 'bcoCache' exceeds the given limit, unload the least recently used excess entries.
+evictBcoCache :: HscEnv -> Int -> MakeState -> IO MakeState
+evictBcoCache hsc_env limit make =
+  unloadEvictedList hsc_env make evicted
+  where
+    (_, evicted) = splitEvictions limit sorted
+
+    sorted = reverse (List.sortOn ((.lastAccess) . snd) (Map.toList make.bcoCache))
