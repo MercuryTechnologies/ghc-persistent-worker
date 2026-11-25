@@ -23,6 +23,9 @@ data Feature =
   |
   -- | Use incremental update of ModuleGraph.
   FeatureIncrModGraph
+  |
+  -- | Load bytecode from @.gbc@ artifacts when they're available.
+  FeatureGbc
   deriving stock (Eq, Show, Ord, Enum, Bounded, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
 
@@ -37,4 +40,5 @@ parseFeatureFlag = \case
   "instrument" -> Right FeatureInstrument
   "lazy-byte-code" -> Right FeatureLazyByteCode
   "incr-mod-graph" -> Right FeatureIncrModGraph
+  "gbc" -> Right FeatureGbc
   flag -> Left ("Invalid feature flag: " <> flag)

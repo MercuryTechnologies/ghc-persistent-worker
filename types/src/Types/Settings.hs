@@ -55,6 +55,9 @@ defaultSettings =
 #if defined(LINKABLES)
     , FeatureLazyByteCode
 #endif
+#if defined(GBC)
+    , FeatureGbc
+#endif
   ]
 
 featureOn :: Feature -> Settings -> Bool

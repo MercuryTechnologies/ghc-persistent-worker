@@ -37,6 +37,8 @@ import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
 import Language.Haskell.Syntax.ImpExp (IsBootInterface (..))
+import Types.FeatureFlags (Feature (FeatureGbc))
+import Types.Settings (whenFeature)
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
 
