@@ -101,6 +101,7 @@ library
                       Internal.Compat.ModuleGraph.Reachability
                       Internal.Compat.PkgDb
                       Internal.Compat.UnitIndex
+                      Internal.Compat.Unload
                       Internal.Compile.Make
                       Internal.Compile.Phase
                       Internal.Compile.TopEnv

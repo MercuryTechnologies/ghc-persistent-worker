@@ -9,12 +9,12 @@ import qualified Data.Map.Strict as Map
 import GHC.ByteCode.Types (bc_bcos)
 import GHC.Data.FlatBag (sizeFlatBag)
 import GHC.Driver.Env (HscEnv, hscInterp)
-import GHC.Linker.Loader (unload)
 import GHC.Linker.Types (Linkable (..), linkableBCOs, linkableModule)
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), UnitEnvGraph (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt, lookupHpt)
 import GHC.Unit.Types (Module, moduleName, moduleUnitId)
+import Internal.Compat.Unload (unloadModules)
 import Types.State.Make (BcoCacheEntry (..), MakeState (..))
 
 -- | Count the number of BCOs in a 'Linkable' as a coarse proxy measure for memory usage.
@@ -66,7 +66,7 @@ evictBcoCache :: HscEnv -> Int -> MakeState -> IO MakeState
 evictBcoCache hsc_env limit make = do
   unless (null evicted) do
     traverse_ (dropFromHpt make.hug . fst) evicted
-    unload (hscInterp hsc_env) hsc_env (linkable . snd <$> kept)
+    unloadModules (hscInterp hsc_env) hsc_env (fst <$> evicted) (linkable . snd <$> kept)
   pure make {bcoCache = Map.fromList kept}
   where
     (kept, evicted) = splitEvictions limit sorted
