@@ -14,6 +14,7 @@ import DepFilesTest (test_depFiles)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
 import FlagParserTest (test_parseBuckArgs)
+import ImportsTest (test_imports)
 import InterfacePathTest (test_interfacePath)
 import ModuleGraphIncrTest (test_moduleGraphIncr)
 import ProjectBuildTest (test_projectBuild)
@@ -63,6 +64,7 @@ testsGeneral =
     test_parseBuckArgs,
     test_depFiles,
     test_cacheUnits,
+    test_imports,
     test_interfacePath,
     test_moduleGraphIncr,
     test_sortScheduleOrder,

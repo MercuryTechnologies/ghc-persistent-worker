@@ -125,6 +125,7 @@ test-suite ghc-worker-test
     ExtUnitResumeTest,
     LevelResumeTest,
     FlagParserTest,
+    ImportsTest,
     InterfacePathTest,
     ModuleGraphIncrTest,
     ProjectBuildTest,
