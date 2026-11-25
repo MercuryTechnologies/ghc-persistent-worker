@@ -145,7 +145,10 @@ coreByteCode hsc_env location iface details wcb = do
 -- The loader state only retains usage info for loaded linkables, so the names of the top-level BCOs are recovered
 -- from the closures the linker registered for the module.
 -- Splice expressions are loaded as modules in the interactive unit, which are omitted.
-loadedModuleBcoNames = undefined
+loadedModuleBcoNames LoaderState {bcos_loaded, bco_loader_state} =
+  [(m, [n | n <- closures, nameModule_maybe n == Just m]) | (m, _) <- moduleEnvToList bcos_loaded, m.moduleUnit /= interactiveUnit]
+  where
+    closures = fst <$> nonDetNameEnvElts bco_loader_state.homePackage_loaded.bco_linker_env.closure_env
 
 loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLLs interp [so_file]
 
