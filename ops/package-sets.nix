@@ -69,6 +69,7 @@
     buck-worker-internal = flags;
     ghc-worker = flags;
     ghc-server = flags;
+    ghc-worker-test-common = flags;
   };
 
   commonOverrides = flags: [

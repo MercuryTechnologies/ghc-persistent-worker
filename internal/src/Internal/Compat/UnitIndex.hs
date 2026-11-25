@@ -17,7 +17,7 @@ import GHC.Unit (UnitConfig)
 import qualified GHC.Unit.State as GHC (readUnitDatabase)
 import System.OsPath.Extra (OsPath)
 
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
+#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
 import System.OsPath.Extra (fromOsPath)
 #endif
 
@@ -29,7 +29,7 @@ initUnits ::
 initUnits hsc_env dflags =
   GHC.initUnits hsc_env.hsc_logger dflags hsc_env.hsc_unit_env.ue_index Nothing
 
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
+#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
 readUnitDatabase :: Logger -> UnitConfig -> OsPath -> IO (UnitDatabase UnitId)
 readUnitDatabase logger cfg path = GHC.readUnitDatabase logger cfg (fromOsPath path)
 #else
