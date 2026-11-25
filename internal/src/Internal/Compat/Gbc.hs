@@ -7,6 +7,7 @@ import Control.Monad.IO.Class (MonadIO)
 import GHC.Driver.DynFlags (DynFlags (..))
 import GHC.Driver.Errors.Types (GhcMessage)
 import GHC.Fingerprint (Fingerprint)
+import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.Error (Messages)
 import GHC.Types.SourceError (throwErrors)
 import GHC.Unit.Module.Deps (Usage (..))
@@ -15,7 +16,12 @@ import Language.Haskell.Syntax.Module.Name (ModuleName)
 
 #if defined(GBC)
 
+import GHC.Runtime.Interpreter (loadDLLs)
 import GHC.Types.SourceError (initSourceErrorContext)
+
+#else
+
+import GHC.Runtime.Interpreter (loadDLL)
 
 #endif
 
@@ -32,6 +38,9 @@ pattern UsageHomeModuleCode :: ModuleName -> UnitId -> Fingerprint -> Usage
 
 {-# COMPLETE UsagePackageModule, UsageHomeModule, UsageFile, UsageHomeModuleCode, UsageMergedRequirement #-}
 
+-- | Load a shared library into the interpreter.
+loadSharedLibrary :: Interp -> FilePath -> IO (Either String ())
+
 #if defined(GBC)
 
 throwErrorsFor = undefined
@@ -46,6 +55,8 @@ pattern UsageHomeModuleCode name uid hash <-
     UsageHomeModuleCode name uid hash =
       UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
 
+loadSharedLibrary = undefined
+
 #else
 
 throwErrorsFor _ = throwErrors
@@ -59,5 +70,7 @@ pattern UsageHomeModuleCode name uid hash <-
   where
     UsageHomeModuleCode name uid hash =
       UsageHomeModuleInterface {usg_mod_name = name, usg_unit_id = uid, usg_iface_hash = hash}
+
+loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLL interp so_file
 
 #endif
