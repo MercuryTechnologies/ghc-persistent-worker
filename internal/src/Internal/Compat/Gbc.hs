@@ -117,11 +117,11 @@ loadSharedLibrary :: Interp -> FilePath -> IO (Either String ())
 
 #if defined(GBC)
 
-throwErrorsFor = undefined
+throwErrorsFor dflags = throwErrors (initSourceErrorContext dflags)
 
-setBytecodeSuf = undefined
+setBytecodeSuf = Just \ bytecodeSuf d -> d {bytecodeSuf}
 
-setBytecodeDir = undefined
+setBytecodeDir = Just \ v d -> d {bytecodeDir = Just v}
 
 pattern UsageHomeModuleCode name uid hash <-
   UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
@@ -129,7 +129,7 @@ pattern UsageHomeModuleCode name uid hash <-
     UsageHomeModuleCode name uid hash =
       UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
 
-interfaceTime = undefined
+interfaceTime location = modificationTimeIfExists (ml_hi_file_ospath location)
 
 loadByteCodeFile = undefined
 
@@ -140,7 +140,7 @@ coreByteCode = undefined
 -- Splice expressions are loaded as modules in the interactive unit, which are omitted.
 loadedModuleBcoNames = undefined
 
-loadSharedLibrary = undefined
+loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLLs interp [so_file]
 
 #else
 

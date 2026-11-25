@@ -116,6 +116,15 @@ in {
     overrides = commonOverrides ["unit-index" "downsweep-cache"] ++ [ipeOverrides];
   };
 
+  # Temporary environment for the 9.14 branch containing the bytecode artifacts (.gbc) backport, until it replaces the
+  # compiler of mercury-ghc9141.
+  envs.mercury-ghc9141-gbc = defaultEnv [] // {
+    expose.scoped = true;
+    package-set.extends = "mercury-ghc9141-gbc";
+    overrides = commonOverrides ["unit-index" "downsweep-cache" "linkables" "gbc"] ++ [ipeOverrides];
+    ghci.args = ["-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DLINKABLES" "-DGBC" "-DOSPATH_PKGDB"];
+  };
+
   # This environment is for building the worker with an externally provided, impure GHC.
   envs.cabal-build = {
     expose.shell = true;
@@ -174,6 +183,11 @@ in {
         hash = "sha256-R3HKHj6+btPodhOyeW50xvZwFqF1IaN3+6dHN9KLjmw=";
       };
     };
+  };
+
+  package-sets.mercury-ghc9141-gbc = {
+    extends = "mercury-ghc9141";
+    compiler = "mercury-ghc9141-gbc";
   };
 
   package-sets.mercury-ghc9141 = {
