@@ -25,8 +25,9 @@ import GHC.Unit.Module (ModuleName (..), UnitId (..), unitIdString)
 import GHC.Unit.Module.ModSummary (ModSummary (..))
 import GHC.Utils.Error (mkPlainErrorMsgEnvelope)
 import Language.Haskell.Syntax.ImpExp (IsBootInterface (NotBoot))
-import Internal.Compat.GHC914 (textualImports)
+import Internal.Compat.GHC914 (textualImportLevel, textualImports)
 import Types.BuildPlan (BuildPlanEnv (..), ModuleKey (..), PackageKey (..), summaryModuleKey)
+import Types.Imports (ImportLevel)
 
 -- | A lookup table for external modules shared across units.
 type ExternalCache = Map (PkgQual, ModuleName) (Maybe (UnitId, ModuleName))
@@ -86,17 +87,35 @@ moduleImport BuildPlanEnv {hsc_env, homeUnitIds} cache (qual, L loc name) =
     found :: Maybe (UnitId, ModuleName) -> (ExternalCache, Maybe (UnitId, ModuleName))
     found result = (Map.insert (qual, name) result cache, result)
 
+-- | A module's imports from units outside the build, resolved from its import
+-- list, in two forms:
+--
+-- * By unit: each unit's package key and the modules imported from it, one per
+--   import, without levels. This gives the build plan's @package_deps@.
+-- * One per import: its unit, its module and its level, in the order of the
+--   module's imports. This gives the module's 'Imports' outside the build.
+--
+-- Both come from the same resolved imports, so every unit in the second is a
+-- key of the first, and its module is in that unit's list. A module imported
+-- at two levels appears twice in each. An import that resolves to a module of
+-- the build is in neither.
+type ExternalImports = (Map UnitId (PackageKey, [ModuleName]), [(UnitId, ModuleName, ImportLevel)])
+
 -- | Resolve all imports in the given module and return only those that don't refer to modules in the current home unit.
 -- Accumulate a lookup cache to improve performance.
 moduleImports ::
   BuildPlanEnv ->
   ExternalCache ->
   ModSummary ->
-  ImportCheckM (ExternalCache, (ModuleKey, Map UnitId (PackageKey, [ModuleName])))
+  ImportCheckM (ExternalCache, (ModuleKey, ExternalImports))
 moduleImports env cache0 summary = do
-  (cache, ext) <- mapAccumM (moduleImport env) cache0 (textualImports <$> summary.ms_textual_imps)
-  pure (cache, (summaryModuleKey summary, byUnit ext))
+  (cache, ext) <- mapAccumM (moduleImport env) cache0 (textualImports <$> imports)
+  pure (cache, (summaryModuleKey summary, (byUnit ext, levelled ext)))
   where
+    imports = summary.ms_textual_imps
+
+    levelled ext = [(unit, name, textualImportLevel i) | (Just (unit, name), i) <- zip ext imports]
+
     byUnit ext =
       Map.mapWithKey withUnitName $
       Map.fromListWith (++) (fmap pure <$> catMaybes ext)
@@ -108,7 +127,7 @@ moduleImports env cache0 summary = do
 unitImports ::
   BuildPlanEnv ->
   [ModSummary] ->
-  IO (Either (Messages DriverMessage) (Map ModuleKey (Map UnitId (PackageKey, [ModuleName]))))
+  IO (Either (Messages DriverMessage) (Map ModuleKey ExternalImports))
 unitImports env summaries = do
   (a, msgs) <- runWriterT do
     (_, ext) <- mapAccumM (moduleImports env) mempty summaries

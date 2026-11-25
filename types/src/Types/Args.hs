@@ -56,6 +56,11 @@ data BuildPlanField =
   -- | A mapping from modules to the information required to restore the module graph from cache upon recompilation.
   FieldCache
   |
+  -- | A mapping from modules to their imports, one per edge of the module
+  -- graph, in the shape of GHC's @-dep-json@, by unit and with their import
+  -- levels.
+  FieldImports
+  |
   -- | The schema used before the restructuring.
   FieldLegacy
   deriving stock (Eq, Show, Ord, Enum, Bounded)
@@ -70,6 +75,7 @@ buildPlanKey = \case
   FieldToolchainDeps -> "toolchain_deps"
   FieldThModules -> "th_modules"
   FieldCache -> "cache"
+  FieldImports -> "imports"
   FieldLegacy -> "legacy"
 
 -- | When @--fields@ wasn't specified or is @all@, this is the default.

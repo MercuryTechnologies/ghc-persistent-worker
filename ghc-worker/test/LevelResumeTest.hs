@@ -20,10 +20,12 @@
 -- The tests compile the user's module in the worker in four ways, and check
 -- the levels of its node's edges to the library, and whether it compiles:
 --
--- * In one build, the node has the splice edge, and the module compiles.
+-- * In one build, the node has the splice edge, and the module compiles. The
+--   cache entry the worker writes for the user records its import of the
+--   library at splice level, and no import of it at the normal level.
 --
 -- * With both units restored from the cache, the node has one edge to the
---   library, at the normal level, as the cache keeps no levels. The splice
+--   library, at the normal level, as the restore keeps no levels. The splice
 --   that needs the library's instance fails with a level error (GHC-28914),
 --   as GHC finds nothing at level -1 through a normal edge. The splices that
 --   need an instance from @base@, or no instance, compile.
@@ -42,19 +44,21 @@ module LevelResumeTest (test_levelResume) where
 import Control.Concurrent.MVar (readMVar)
 import Control.Monad.IO.Class (liftIO)
 import Data.List (sort)
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
-import GHC (mkModuleName)
+import GHC (mkModuleName, moduleNameString)
 import GHC.Unit.Module.Graph (
   ModNodeKeyWithUid (..),
   ModuleGraphNode (..),
   ModuleNodeEdge (..),
   mnKey,
   )
-import GHC.Unit.Types (GenWithIsBoot (..), IsBootInterface (..), stringToUnitId)
+import GHC.Unit.Types (GenWithIsBoot (..), IsBootInterface (..), stringToUnitId, unitIdString)
 import GHC.Utils.Outputable (ppr, showPprUnsafe)
 import Hedgehog (TestT, annotate, assert, (===))
-import System.OsPath.Extra (fromOsPath, (</>))
+import System.OsPath.Extra (fromOsPath, toOsPath, (</>))
 import Test.BuildSystem (mkBuildSystem)
 import Test.Bytecode (enableLazyByteCode)
 import Test.Data.BuildSystem (BuildResult (..), BuildSystem (..))
@@ -71,7 +75,7 @@ import Test.Data.ProjectBuild (ProjectBuild (..), RebuildSet (..), ResumePlan (.
 import Test.Data.Scheduler (RequestFailure (..))
 import Test.Env (newResumeSessionEnv, newSessionEnv, withTestEnv)
 import Test.Gen.ProjectBuild (metaTask, moduleTask, sortSchedule)
-import Test.Path (moduleSourcePath)
+import Test.Path (moduleSourcePath, unitTmpDir)
 import Test.ProjectBuild.Property (assertNoFailures)
 import Test.Resume (executeResumeBuild, setupResumeBuild)
 import Test.Run (unitTest)
@@ -79,6 +83,8 @@ import Test.Source (writeProjectSources)
 import Test.Tasty (TestTree, testGroup)
 import Types.Env (Env (..))
 import Types.Args (Args (..))
+import Types.CachedDeps (CachedModule (..), JsonFs (..))
+import Types.Imports (Import (..), importsToList)
 import Types.FeatureFlags (FeatureFlags (..))
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
@@ -235,7 +241,7 @@ failureCodes result =
 
 -- | Compile both modules in one build, and return the levels of the user's
 -- edges to the library and the build's result.
-oneBuild :: Splice -> TestEnv -> TestT IO ([String], BuildResult)
+oneBuild :: Splice -> TestEnv -> TestT IO ([String], BuildResult, Maybe [String])
 oneBuild splice testEnv = do
   env <- liftIO (newSessionEnv (enableLazyByteCode testEnv))
   let buildSys = mkBuildSystem 1 env
@@ -243,7 +249,30 @@ oneBuild splice testEnv = do
     writeSources env splice
     buildSys.runInitialBuild (fst (sortSchedule allTasks))
   levels <- levelsOfEdgesToLibrary env
-  pure (levels, result)
+  written <- liftIO (writtenLevelsOfLibrary env)
+  annotate ("levels of the library in the user's cache entry: " ++ show written)
+  pure (levels, result, written)
+
+-- | The levels of the user's imports of the library in the cache entry that
+-- the worker wrote for it, in the build plan of the user's unit.
+writtenLevelsOfLibrary :: SessionEnv -> IO (Maybe [String])
+writtenLevelsOfLibrary env = do
+  plan <- Aeson.decodeFileStrict (fromOsPath planPath)
+  pure do
+    Aeson.Object top <- plan
+    Aeson.Object cache <- KeyMap.lookup "cache" top
+    entry <- KeyMap.lookup "Unit2Module1" cache
+    Aeson.Success CachedModule {imports} <- Just (Aeson.fromJSON entry)
+    Just
+      [
+        show i.level
+        |
+        (unit, i) <- importsToList imports,
+        unitIdString unit.raw == "unit1",
+        moduleNameString i.name.raw == "Unit1Module1"
+      ]
+  where
+    planPath = env.tempDir </> unitTmpDir 2 </> toOsPath "dep.json"
 
 -- | Run the initial tasks in one worker, then the rest in a second worker that
 -- restores the first build's units from the cache. Return the levels of the
@@ -295,8 +324,9 @@ test_levelResume =
   testGroup "explicit level imports in restored units" [
     withTestEnv \ getEnv ->
       unitTest "in one build, an import splice gives a splice edge, and the module compiles" do
-        (levels, result) <- oneBuild HomeInstance =<< liftIO getEnv
+        (levels, result, written) <- oneBuild HomeInstance =<< liftIO getEnv
         levels === ["SpliceLevel"]
+        written === Just ["SpliceLevel"]
         assertNoFailures "one build" result,
     withTestEnv \ getEnv ->
       unitTest

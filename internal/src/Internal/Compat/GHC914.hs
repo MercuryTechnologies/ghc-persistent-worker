@@ -9,6 +9,7 @@ import GHC.Iface.Syntax (IfaceBindingX, IfaceMaybeRhs, IfaceTopBndrInfo)
 import GHC.LanguageExtensions (Extension)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey)
 import GHC.Unit.Types (UnitId)
+import qualified Types.Imports as Imports
 
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
@@ -16,12 +17,13 @@ import Data.Functor ((<&>))
 import qualified Data.Set as Set
 import GHC.Driver.Env (hsc_units)
 import GHC.Driver.Flags (OnOff (..))
+import GHC.Types.Basic (ImportLevel (..))
 import GHC.Unit.Env (UnitEnv (..))
 import GHC.Unit.Home.Graph (unitEnv_keys)
 import GHC.Unit.Info (GenericUnitInfo (..))
 import GHC.Unit.Module.Graph (
   ModuleGraphNode (..),
-  ModuleNodeEdge,
+  ModuleNodeEdge (..),
   ModuleNodeInfo (..),
   NodeKey (..),
   edgeTargetKey,
@@ -48,6 +50,26 @@ externalUnitEdges unit = [mkNormalEdge (NodeKey_ExternalUnit unit)]
 
 edgeTarget :: ModuleNodeEdge -> NodeKey
 edgeTarget = edgeTargetKey
+
+-- | The level of an edge.
+edgeImportLevel :: ModuleNodeEdge -> Imports.ImportLevel
+edgeImportLevel ModuleNodeEdge {edgeLevel} = importLevel edgeLevel
+
+-- | The level of an import in a module's text.
+textualImportLevel :: (ImportLevel, PkgQual, Located ModuleName) -> Imports.ImportLevel
+textualImportLevel (level, _, _) = importLevel level
+
+importLevel :: ImportLevel -> Imports.ImportLevel
+importLevel = \case
+  NormalLevel -> Imports.NormalLevel
+  SpliceLevel -> Imports.SpliceLevel
+  QuoteLevel -> Imports.QuoteLevel
+
+-- | The unit of an edge to an external unit.
+externalUnitKey :: NodeKey -> Maybe UnitId
+externalUnitKey = \case
+  NodeKey_ExternalUnit unit -> Just unit
+  _ -> Nothing
 
 textualImports :: (a, PkgQual, Located ModuleName) -> (PkgQual, Located ModuleName)
 textualImports (_, pkg, name) = (pkg, name)
@@ -129,6 +151,18 @@ externalUnitEdges _ = []
 
 edgeTarget :: NodeKey -> NodeKey
 edgeTarget = id
+
+-- | GHC 9.10 has no import levels.
+edgeImportLevel :: NodeKey -> Imports.ImportLevel
+edgeImportLevel _ = Imports.NormalLevel
+
+-- | GHC 9.10 has no import levels.
+textualImportLevel :: (PkgQual, Located ModuleName) -> Imports.ImportLevel
+textualImportLevel _ = Imports.NormalLevel
+
+-- | GHC 9.10 has no edges to external units.
+externalUnitKey :: NodeKey -> Maybe UnitId
+externalUnitKey _ = Nothing
 
 textualImports :: (PkgQual, Located ModuleName) -> (PkgQual, Located ModuleName)
 textualImports = id

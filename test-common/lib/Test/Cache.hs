@@ -2,9 +2,6 @@ module Test.Cache where
 
 import qualified Data.Aeson as Aeson
 import Data.Foldable (toList)
-import Data.List (partition)
-import qualified Data.List.NonEmpty as NonEmpty
-import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -27,15 +24,23 @@ import Test.Data.Project (
   UnitKey,
   )
 import Test.Data.Scheduler (Schedule (..), Task (..))
-import Test.Path (cachedUnitPath, extDepName, moduleName, moduleSourcePath, unitCacheDir, unitName)
+import Test.Path (
+  cachedUnitPath,
+  extDepModuleName,
+  extDepName,
+  moduleName,
+  moduleSourcePath,
+  unitCacheDir,
+  unitName,
+  )
 import Types.Args (Args (..))
+import Types.Imports (Import (..), ImportLevel (..), singleImport)
 import Types.CachedDeps (
   CachedBuildPlan (..),
   CachedBuildPlans (..),
   CachedDep (..),
   CachedDeps (..),
   CachedModule (..),
-  CachedPackageDep (..),
   CachedUnit (..),
   JsonFs (..),
   jsonFsFromString,
@@ -75,48 +80,40 @@ cachedUnit ::
   OsPath ->
   OsPath ->
   CachedUnit
-cachedUnit build_plan args depUnits =
+cachedUnit cache args depUnits =
   CachedUnit {
-    build_plan = Just build_plan,
+    build_plan = Nothing,
     is_binary = Just False, -- for now, only testing library
     unit_args = Just args,
     unit_buck_args = Nothing,
     dep_units = Just depUnits,
-    cache = Nothing
-  }
-
--- | A non-home-unit dependency entry for a module in a unit's build plan cache file.
-cachedPackageDep :: NonEmpty ModuleKey -> CachedPackageDep
-cachedPackageDep depMods@(ModuleKey {unit} :| _) =
-  CachedPackageDep {
-    id = jsonFsFromString (unitName unit),
-    modules = jsonFsFromString . moduleName <$> toList depMods
+    cache = Just cache
   }
 
 -- | One module entry for a unit's build plan cache file.
-cachedModule :: SessionEnv -> UnitKey -> BuildModule -> CachedModule
-cachedModule env unit BuildModule {key, deps, extDeps} =
+cachedModule :: SessionEnv -> BuildModule -> CachedModule
+cachedModule env BuildModule {key, deps, extDeps} =
   CachedModule {
     source = env.sourceDir </> moduleSourcePath key,
-    modules = jsonFsFromString . moduleName <$> foldMap toList home,
-    packages = cachedPackageDep <$> packages,
     flags = [],
-    units = jsonFsFromString . extDepName <$> toList extDeps
+    -- The test project describes no import levels or boot imports. A test
+    -- that needs them takes them from the worker's build plan.
+    imports =
+      foldMap (\ dep -> normal (unitName dep.unit) (moduleName dep)) (Set.toList deps)
+      <> foldMap (\ i -> normal (extDepName i) (extDepModuleName i)) (toList extDeps)
   }
   where
-    allDeps = Set.toList deps
-    (home, packages) = partition matchUnit (NonEmpty.groupWith (.unit) allDeps)
-
-    matchUnit (ModuleKey {unit = u} :| _) = unit == u
+    normal depUnit name =
+      singleImport (jsonFsFromString depUnit)
+        Import {name = jsonFsFromString name, level = NormalLevel, boot = False}
 
 -- | One key-value pair for a module entry in a unit's build plan cache file.
 buildPlanEntry ::
   SessionEnv ->
-  UnitKey ->
   BuildModule ->
   (JsonFs ModuleName, CachedModule)
-buildPlanEntry env unit module_ =
-  (jsonFsFromString (moduleName module_.key), cachedModule env unit module_)
+buildPlanEntry env module_ =
+  (jsonFsFromString (moduleName module_.key), cachedModule env module_)
 
 -- | Write all unit-related cache files that need to be decoded at some point.
 --
@@ -133,7 +130,7 @@ writeUnitCache env deps unit = do
   Aeson.encodeFile outFile (cachedUnit buildPlan argsFile depUnitsFile)
   pure buildPlans
   where
-    buildPlan = Map.fromList (buildPlanEntry env unit.key <$> unit.modules)
+    buildPlan = Map.fromList (buildPlanEntry env <$> unit.modules)
     outFile = fromOsPath (env.tempDir </> cachedUnitPath unit.key)
 
 -- | The transitive dependencies of a node (excluding the node itself) in dependency postorder, i.e. every node is

@@ -31,13 +31,20 @@ import Test.Target (dummyPath, fileUnitTargets, ghcOptions, pureUnitTargets)
 import Test.Tasty (TestTree, testGroup)
 import Types.Args (Args (..), BuildPlanField (..), buildPlanAll, emptyArgs)
 import Types.BuildPlan (BuildPlan (..), BuildPlanJson (..), BuildPlanSchema (..))
-import Types.CachedDeps (CachedModule (..), CachedPackageDep (..), JsonFs (..))
+import Types.CachedDeps (CachedModule (..), JsonFs (..))
+import Types.Imports (Import (..), ImportLevel (..), Imports, singleImport)
 
 jmn :: String -> JsonFs ModuleName
 jmn = JsonFs . mkModuleName
 
 jui :: String -> JsonFs UnitId
 jui = JsonFs . stringToUnitId
+
+-- | Imports at the normal level, not from boot files, as unit and module names.
+normalImports :: [(String, String)] -> Imports
+normalImports =
+  foldMap \ (unit, name) ->
+    singleImport (jui unit) Import {name = jmn name, level = NormalLevel, boot = False}
 
 unit1 :: UnitId
 unit1 = stringToUnitId "unit1"
@@ -116,22 +123,15 @@ expected1 =
     ],
     th_modules = Just [],
     cache = Just [
-      ("U1M1", CachedModule {
-        source = toOsPath "U1M1.hs",
-        modules = [],
-        packages = [],
-        flags = [],
-        units = [jui "base"]
-      }),
-      ("U1M2", CachedModule {
-        source = toOsPath "U1M2.hs",
-        modules = [jmn "U1M1"],
-        packages = [],
-        flags = [],
-        units = [jui "base"]
-      })
-    ]
+      ("U1M1", CachedModule {source = toOsPath "U1M1.hs", flags = [], imports = imports1 "U1M1"}),
+      ("U1M2", CachedModule {source = toOsPath "U1M2.hs", flags = [], imports = imports1 "U1M2"})
+    ],
+    imports = Just [("U1M1", imports1 "U1M1"), ("U1M2", imports1 "U1M2")]
   }
+  where
+    imports1 = \case
+      "U1M1" -> normalImports [("base", "Prelude")]
+      _ -> normalImports [("base", "Prelude"), ("unit1", "U1M1")]
 
 expected2 :: Bool -> BuildPlanSchema
 expected2 oneshot =
@@ -158,22 +158,17 @@ expected2 oneshot =
     ],
     th_modules = Just [],
     cache = Just [
-      ("U2M1", CachedModule {
-        source = toOsPath "U2M1.hs",
-        modules = [],
-        packages = [],
-        flags = [],
-        units = [jui "base"]
-      }),
-      ("U2M2", CachedModule {
-        source = toOsPath "U2M2.hs",
-        modules = [jmn "U2M1"],
-        packages = if oneshot then [] else [CachedPackageDep {id = jui "unit1", modules = [jmn "U1M2"]}],
-        flags = [],
-        units = [jui "base"] <> if oneshot then [jui "unit1"] else []
-      })
-    ]
+      ("U2M1", CachedModule {source = toOsPath "U2M1.hs", flags = [], imports = imports2 "U2M1"}),
+      ("U2M2", CachedModule {source = toOsPath "U2M2.hs", flags = [], imports = imports2 "U2M2"})
+    ],
+    imports = Just [("U2M1", imports2 "U2M1"), ("U2M2", imports2 "U2M2")]
   }
+  where
+    -- In one-shot mode, unit1 is outside the build, and its module comes from
+    -- U2M2's own imports rather than from an edge, under the same unit.
+    imports2 = \case
+      "U2M1" -> normalImports [("base", "Prelude")]
+      _ -> normalImports [("base", "Prelude"), ("unit1", "U1M2"), ("unit2", "U2M1")]
 
 runBuildPlan :: NonEmpty Target -> Ghc (BuildPlan, HscEnv)
 runBuildPlan targets = do

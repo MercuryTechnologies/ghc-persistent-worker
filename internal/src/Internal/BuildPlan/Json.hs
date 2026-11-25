@@ -24,7 +24,8 @@ import Types.BuildPlan (
   PackageKey (..),
   unionPackageDepsDeep,
   )
-import Types.CachedDeps (CachedModule (..), CachedPackageDep (..), JsonFs (..))
+import Types.CachedDeps (CachedModule (..), JsonFs (..))
+import Types.Imports (Imports)
 
 --- | Modules available for import downstream.
 fieldExposedModules :: Map ModuleKey BuildPlanModule -> Set ModuleKey
@@ -53,29 +54,16 @@ fieldThModules =
   .
   Map.filter \ BuildPlanModule {thEnabled} -> thEnabled
 
--- | The data to restore each module's graph node from: its dependencies
--- within the current unit, on other home units, and on units outside the
--- build.
+-- | The data to restore each module's graph node from: its source file path, its
+-- flags, and its imports, one per edge of the node GHC builds.
 fieldCache ::
-  -- | Each module's external dependencies, as in 'assembleFields', whose
-  -- units become the module's @units@.
-  Map ModuleKey (Map UnitId (PackageKey, [ModuleName])) ->
-  -- | The modules of the build plan, with their dependencies within the
-  -- build.
+  -- | Each module's imports, as in 'assembleFields'.
+  Map ModuleKey Imports ->
   Map ModuleKey BuildPlanModule ->
   Map ModuleKey CachedModule
-fieldCache externalDeps =
-  Map.mapWithKey basic
-  where
-    -- TODO do we need boot deps here?
-    basic key BuildPlanModule {source, modules, packages, flags} =
-      CachedModule {
-        source,
-        modules = (snd <$> modules),
-        packages = [CachedPackageDep {id = dep.id, modules = dep.modules} | dep <- packages],
-        flags,
-        units = JsonFs <$> Map.keys (Map.findWithDefault Map.empty key externalDeps)
-      }
+fieldCache imports =
+  Map.mapWithKey \ key BuildPlanModule {source, flags} ->
+    CachedModule {source, flags, imports = Map.findWithDefault mempty key imports}
 
 -- | Append externally resolved package deps to each module.
 mergePackageDeps ::
@@ -96,9 +84,8 @@ mergePackageDeps =
 -- | Create the final payload of the build plan JSON.
 -- Include only the fields selected on the command line by the option @--fields@.
 --
--- The external dependencies are each module's imports from units outside
--- the build, as 'Internal.BuildPlan.External.unitImports' resolves them. They
--- are of two kinds:
+-- A module's imports from units outside the build, as
+-- 'Internal.BuildPlan.External.unitImports' resolves them, are of two kinds:
 --
 -- * Toolchain packages, from the package databases of the toolchain.
 -- * Static units, the units of the project that a metadata request with
@@ -106,17 +93,17 @@ mergePackageDeps =
 --   synthetic package database (see
 --   'Internal.Metadata.Static.prepareStaticSession').
 --
--- The toolchain dependencies are the external dependencies without the
--- static units.
+-- The toolchain dependencies are those imports without the static units.
 assembleFields ::
   Set BuildPlanField ->
-  -- | The external dependencies.
-  Map ModuleKey (Map UnitId (PackageKey, [ModuleName])) ->
+  -- | Each module's imports, one per edge of its node, in the shape of GHC's
+  -- @-dep-json@.
+  Map ModuleKey Imports ->
   -- | The toolchain dependencies.
   Map ModuleKey (Map UnitId (PackageKey, [ModuleName])) ->
   Map ModuleKey BuildPlanModule ->
   BuildPlanJson
-assembleFields fields externalDeps toolchainDeps modules =
+assembleFields fields imports toolchainDeps modules =
   BuildPlanJson {
     legacy = fieldIf FieldLegacy (mergePackageDeps toolchainDeps modules),
     schema = BuildPlanSchema {
@@ -126,7 +113,8 @@ assembleFields fields externalDeps toolchainDeps modules =
       project_deps = fieldIf FieldProjectDeps projectDeps,
       toolchain_deps = fieldIf FieldToolchainDeps toolchainDepsPayload,
       th_modules = fieldIf FieldThModules (fieldThModules modules),
-      cache = fieldIf FieldCache (fieldCache externalDeps modules)
+      cache = fieldIf FieldCache (fieldCache imports modules),
+      imports = fieldIf FieldImports imports
     }
   }
   where

@@ -20,6 +20,7 @@ import GHC.Unit.Module.ModSummary (isBootSummary)
 import GHC.Utils.Outputable (Outputable (..), text)
 import System.OsPath.Extra (OsPath)
 import Types.CachedDeps (CachedModule, CachedUnit (..), JsonFs (..))
+import Types.Imports (Imports)
 
 data Dep =
   Dep {
@@ -137,7 +138,15 @@ data BuildPlanSchema =
     project_deps :: Maybe PackageDeps,
     toolchain_deps :: Maybe PackageDeps,
     th_modules :: Maybe (Set ModuleKey),
-    cache :: Maybe (Map ModuleKey CachedModule)
+    cache :: Maybe (Map ModuleKey CachedModule),
+    -- | Each module's imports, the same as in its @cache@ entry, written from
+    -- the same map. They are a field of their own for buck2-haskell, which
+    -- reads them to compute the edges of its build graph, while @cache@ is
+    -- read back only by the worker, to restore the module's node. The older
+    -- form of the same edges, without levels, is @module_graph@ for modules of
+    -- the unit and @package_deps@ for other units, kept until buck2-haskell
+    -- reads @imports@ instead.
+    imports :: Maybe (Map ModuleKey Imports)
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)

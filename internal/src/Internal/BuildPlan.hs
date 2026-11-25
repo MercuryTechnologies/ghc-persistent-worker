@@ -45,7 +45,7 @@ import Internal.BuildPlan.External (packageName, unitImports)
 import Internal.BuildPlan.Json (assembleFields, mergePackageDeps)
 import qualified Internal.Compat.FixedNodes as FixedNodes
 import Internal.Compat.FixedNodes (pattern CompileNode, pattern FixedNode, downsweepCompat)
-import Internal.Compat.GHC914 (edgeTarget, mapMGM)
+import Internal.Compat.GHC914 (edgeImportLevel, edgeTarget, mapMGM)
 import Internal.Error (eitherMessages)
 import Internal.ValidateNames (validateModuleNames)
 import System.FilePath (splitExtension)
@@ -66,6 +66,7 @@ import Types.BuildPlan (
   summaryModuleKey,
   )
 import Types.CachedDeps (JsonFs (..))
+import Types.Imports (Import (..), ImportLevel, Imports, singleImport)
 
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
@@ -144,6 +145,44 @@ buildPlanModule env perModuleFlags (summary, depKeys) = do
     flags = Map.findWithDefault [] (summaryModuleKey summary) perModuleFlags
 
     (modules, modulesBoot) = partitionEithers $ Map.elems $ Map.restrictKeys env.homeModules depKeys
+
+-- | Each module's imports, one per edge of its node, in the shape of GHC's
+-- @-dep-json@: modules of the build from the node's edges, with their levels
+-- and boot files, and modules of units outside the build from the module's
+-- own imports, as 'unitImports' resolves them with their levels. An edge to
+-- such a unit names no module, so the module's imports are the only place to
+-- find which of the unit's modules it imports at which level.
+moduleImportsByKey ::
+  -- | The session, whose active unit is the unit being planned.
+  HscEnv ->
+  -- | The unit's module graph: the edges of each module's node are its
+  -- imports of modules of the build.
+  ModuleGraph ->
+  -- | Each module's imports from units outside the build, one per import,
+  -- with the unit, the module and the import's level: the second component
+  -- of each module's 'ExternalImports', from 'unitImports'.
+  Map ModuleKey [(UnitId, ModuleName, ImportLevel)] ->
+  Map ModuleKey Imports
+moduleImportsByKey hsc_env graph external =
+  Map.fromList [
+    (key, homeImports deps <> foldMap externalImport (Map.findWithDefault [] key external))
+    |
+    CompileNode {deps, summary} <- mgModSummaries' graph,
+    hscActiveUnitId hsc_env == ms_unitid summary,
+    let key = summaryModuleKey summary
+  ]
+  where
+    homeImports deps =
+      mconcat [
+        singleImport (JsonFs unit)
+          Import {name = JsonFs name, level = edgeImportLevel edge, boot = bootness == IsBoot}
+        |
+        edge <- deps,
+        NodeKey_Module (ModNodeKeyWithUid (GWIB name bootness) unit) <- [edgeTarget edge]
+      ]
+
+    externalImport (unit, name, level) =
+      singleImport (JsonFs unit) Import {name = JsonFs name, level, boot = False}
 
 -- | Classify a module graph node for the build plan.
 --
@@ -289,15 +328,18 @@ buildPlanModules ::
   ModuleGraph ->
   m BuildPlanJson
 buildPlanModules fields perModuleFlags staticUnits hsc_env graph = do
-  externalDeps <-
+  external <-
     if includeExternalDeps
     then eitherMessages GhcDriverMessage =<< liftIO (unitImports env (fst <$> modules))
     else pure []
-  let parts = Map.partitionWithKey (\ unit _ -> Set.member unit staticUnits) <$> externalDeps
+  let externalDeps = fst <$> external
+      parts = Map.partitionWithKey (\ unit _ -> Set.member unit staticUnits) <$> externalDeps
       staticDeps = fmap (fmap ordNub) . fst <$> parts
       toolchainDeps = snd <$> parts
   bpModules <- Map.fromList <$> liftIO (traverse (buildPlanModule env perModuleFlags) modules)
-  pure (assembleFields fields externalDeps toolchainDeps (mergePackageDeps staticDeps bpModules))
+  pure $
+    assembleFields fields (moduleImportsByKey hsc_env graph (snd <$> external)) toolchainDeps
+      (mergePackageDeps staticDeps bpModules)
   where
     (env, modules) = buildPlanEnv hsc_env graph
 
@@ -305,6 +347,7 @@ buildPlanModules fields perModuleFlags staticUnits hsc_env graph = do
       FieldToolchainDeps `elem` fields
       || FieldPackageDeps `elem` fields
       || FieldCache `elem` fields
+      || FieldImports `elem` fields
       || not (Set.null staticUnits)
 
 downsweepWithCache :: HscEnv -> IO ([DriverMessages], ModuleGraph)

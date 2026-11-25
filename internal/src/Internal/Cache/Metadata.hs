@@ -64,10 +64,11 @@ import Types.CachedDeps (
   CachedBuildPlan (..),
   CachedBuildPlans (..),
   CachedModule (..),
-  CachedPackageDep (..),
   CachedUnit (..),
   JsonFs (..),
+  legacyCachedModule,
   )
+import Types.Imports (Import (..), importsToList)
 import Types.FeatureFlags (FeatureFlags (..))
 import Types.Log (Logger (..))
 import Types.State (WorkerState (..))
@@ -157,29 +158,39 @@ loadCachedModule
   hsc_env
   unit
   (JsonFs modName)
-  CachedModule {source, modules, packages, flags, units} = do
+  CachedModule {source, flags, imports} = do
   (node, flagsEntry) <- createNode source modName
-  pure (ModuleNode ((moduleNodeEdge <$> (homeDeps ++ packageDeps)) ++ unitDeps) node, flagsEntry)
+  pure (ModuleNode ((moduleNodeEdge <$> Set.toList moduleDeps) ++ unitDeps) node, flagsEntry)
   where
-    homeDeps =
+    -- Every import is restored at the normal level, as it was before the
+    -- cache recorded levels. Boot imports are not restored: a unit's boot
+    -- modules come back as ordinary modules, under their keys with the
+    -- suffix @-boot@.
+    restored =
       [
-        NodeKey_Module (ModNodeKeyWithUid (GWIB depName NotBoot) unit)
+        (depUnit, name)
         |
-        JsonFs depName <- modules
+        (JsonFs depUnit, Import {name = JsonFs name, boot = False}) <- importsToList imports
       ]
 
-    packageDeps =
-      [
-        NodeKey_Module (ModNodeKeyWithUid (GWIB depName NotBoot) depUnit)
-        |
-        CachedPackageDep {id = JsonFs depUnit, modules = depModules} <- packages,
-        JsonFs depName <- depModules
-      ]
+    -- Edges to modules of the build: of this unit, or of a home unit restored before it.
+    moduleDeps =
+      Set.fromList
+        [
+          NodeKey_Module (ModNodeKeyWithUid (GWIB depName NotBoot) depUnit)
+          |
+          (depUnit, depName) <- restored,
+          inBuild depUnit
+        ]
 
     -- Edges to the units outside the build that the module imports, whose
-    -- nodes 'externalUnitNodes' adds. The cache records no import levels, so
-    -- these are at the normal level, as the edges above.
-    unitDeps = foldMap (externalUnitEdges . (.raw)) units
+    -- nodes 'externalUnitNodes' adds.
+    unitDeps =
+      foldMap externalUnitEdges
+        (Set.fromList [depUnit | (depUnit, _) <- restored, not (inBuild depUnit)])
+
+    inBuild depUnit =
+      depUnit == unit || Set.member depUnit (unitEnv_keys hsc_env.hsc_unit_env.ue_home_unit_graph)
 
     createNode src name
       | useFixedNodes
@@ -269,10 +280,15 @@ loadCachedModules ::
   UnitId ->
   CachedUnit ->
   IO [(ModuleGraphNode, Maybe (NodeKey, NonEmpty String))]
-loadCachedModules useFixedNodes hsc_env unit CachedUnit {build_plan, cache} =
-  traverse (uncurry (loadCachedModule useFixedNodes hsc_env unit)) modules
-  where
-    modules = Map.toList (fold (cache <|> build_plan))
+loadCachedModules useFixedNodes hsc_env unit cachedUnit =
+  traverse (uncurry (loadCachedModule useFixedNodes hsc_env unit)) (unitModules unit cachedUnit)
+
+-- | The modules of a cached unit: the worker's cache entries, or else the
+-- modules that buck2-haskell's own metadata tool recorded for a unit built
+-- without the worker, as cache entries.
+unitModules :: UnitId -> CachedUnit -> [(JsonFs ModuleName, CachedModule)]
+unitModules unit CachedUnit {build_plan, cache} =
+  Map.toList (fold (cache <|> fmap (legacyCachedModule (JsonFs unit)) <$> build_plan))
 
 -- | Restore the unit state and module graph from the external cache.
 --
@@ -340,7 +356,7 @@ loadCachedBuildPlan hsc_env1 dflags0 features allUnitIds CachedBuildPlan {name =
   for unit_args \ argsFile -> do
     dflags1 <- readParseGHCArgs features.flagParser hsc_env1 dflags0 argsFile
     (dflags2, dbs, unitState, homeUnit) <- initUnitsAndPlatform hsc_env1 dflags1 allUnitIds
-    let moduleEntries = Map.toList (fold (cachedUnit.cache <|> cachedUnit.build_plan))
+    let moduleEntries = unitModules unitId cachedUnit
     pure PreparedUnit {
       unitId,
       dflags = dflags2,
