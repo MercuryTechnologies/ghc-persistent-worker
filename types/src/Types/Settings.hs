@@ -2,6 +2,8 @@
 
 module Types.Settings where
 
+import Control.Monad (join)
+import Control.Monad.Extra (whenMaybe)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Binary (Binary)
 import Data.Char (isDigit)
@@ -57,6 +59,15 @@ defaultSettings =
 
 featureOn :: Feature -> Settings -> Bool
 featureOn feature Settings {features} = Set.member feature features
+
+whenFeature ::
+  Applicative m =>
+  Feature ->
+  Settings ->
+  m (Maybe a) ->
+  m (Maybe a)
+whenFeature feature settings =
+  fmap join . whenMaybe (featureOn feature settings)
 
 setFeature :: Feature -> Bool -> Settings -> Settings
 setFeature feature enable settings =
