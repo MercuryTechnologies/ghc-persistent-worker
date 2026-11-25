@@ -9,7 +9,10 @@ import Types.State (WorkerState)
 
 #if defined(LINKABLES)
 
+import Control.Applicative ((<|>))
 import Control.Concurrent (modifyMVar, modifyMVar_)
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Trans.Maybe (MaybeT (..))
 import Data.Foldable (traverse_)
 import GHC (Module)
 import GHC.Driver.Env (hscInterp)
@@ -31,6 +34,9 @@ import GHC.Unit.Types (toUnitId)
 import GHC.Utils.Outputable (parens, ppr, (<+>))
 import Internal.Cache.Bytecode (touchBcoCache)
 import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
+import Internal.Compat.Gbc (
+  loadByteCodeFile,
+  )
 import Internal.Compat.Gbc.Linkables (
   ResolvedLinkDeps,
   findExactModuleIn,
@@ -39,6 +45,8 @@ import Internal.Compat.Gbc.Linkables (
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
 import Types.Compat.Gbc (HomeByteCode)
+import Types.FeatureFlags (Feature (FeatureGbc))
+import Types.Settings (whenFeature)
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
 
@@ -78,27 +86,38 @@ lazyLoadByteCode ::
   IO (Maybe HomeByteCode)
 lazyLoadByteCode logger stateVar hsc_env hmi = do
   logger.debugD ("Loading lazy bytecode for " <+> ppr module_)
-  modifyMVar stateVar \ state -> do
-    location <- findLocation state.make.hug
-    bytecode <- maybe (reloadBytecode location) (pure . Just) =<< loadBytecode location (hm_iface hmi)
-    maybe (pure (state, Nothing)) (insertBytecode state) bytecode
+  modifyMVar stateVar \ state ->
+    maybe (state, Nothing) (fmap Just) <$> runMaybeT (withState state)
   where
+    withState state = do
+      location <- liftIO $ findLocation state.make.hug
+      bytecode <- MaybeT (fromFile state location) <|> fromCore location
+      liftIO $ insertBytecode state bytecode
+
+    fromFile state location =
+      whenFeature FeatureGbc state.settings do
+        loadByteCodeFile hsc_env location module_
+
+    fromCore location =
+      MaybeT (fromIface location (hm_iface hmi))
+      <|>
+      -- The in-memory interface may be missing Core bindings even though the on-disk interface has them, so reload
+      -- it from disk and try once more before giving up.
+      MaybeT (fromIface location =<< reloadIfaceFromDisk hsc_env location)
+
+    fromIface location iface =
+      loadCachedByteCodeFrom hsc_env location iface (hm_details hmi)
+
     findLocation hug = do
       result <- findExactModuleIn hsc_env hug (toUnitId <$> module_)
       requireLocation hsc_env module_ result
-
-    reloadBytecode location = do
-      iface <- reloadIfaceFromDisk hsc_env location
-      loadCachedByteCodeFrom hsc_env location iface (hm_details hmi)
-
-    loadBytecode location iface = loadCachedByteCodeFrom hsc_env location iface (hm_details hmi)
 
     insertBytecode state bytecode = do
       let hm_iface = hmi.hm_iface
           new = hmi {hm_iface, hm_linkable = hmi.hm_linkable {homeMod_bytecode = Just bytecode}}
           unit = moduleUnitId (mi_module hm_iface)
       traverse_ (insertIntoHpt new) (unitEnv_lookup_maybe unit state.make.hug)
-      pure (state, Just bytecode)
+      pure (state, bytecode)
 
     insertIntoHpt new hue = addHomeModInfoToHpt new (homeUnitEnv_hpt hue)
 
