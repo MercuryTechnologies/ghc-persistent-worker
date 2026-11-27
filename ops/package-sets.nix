@@ -25,10 +25,6 @@
     opts = ghcOptions ["-finfo-table-map" "-fdistinct-constructor-tables"];
   in allPackages opts;
 
-  buckBinOverrides = {overrideAttrs, notest, nodoc, ...}: {
-    ghc-worker = notest;
-  };
-
   overrides2609 = {hackage, force, source, self, ...}: {
     auto-update = hackage "0.2.6" "0sp25j3fcgmfr2zv1ccg1id1iynj3azinjg23g0vy1m1m7gnmkzi";
     crypton-asn1-encoding = hackage "0.10.0" "0h4cxk9yz2xgmx0kl3gg9lixhnhvxqk85gvkwldp0mlfm3mgccvm";
@@ -101,9 +97,9 @@ in {
     buildInputs = pkgs: [pkgs.zlib pkgs.snappy pkgs.protobuf build.envs.dev.toolchain.packages.proto-lens-protoc];
   };
 
-  envs.min = latestEnv [buckBinOverrides];
+  envs.min = latestEnv [];
 
-  envs.mercury-ghc9101 = latestEnv [buckBinOverrides] // {
+  envs.mercury-ghc9101 = latestEnv [] // {
     expose.scoped = true;
     # ghc-worker is notest here, so its test dependencies are not in the
     # GHC of this environment's shell, where CI runs `cabal test`, but for
@@ -137,7 +133,7 @@ in {
       ghc = build.envs.test-ext-deps.toolchain.packages.ghc;
     };
 
-  in latestEnv [buckBinOverrides] // {
+  in latestEnv [] // {
     expose.shell = true;
     env.resource_test_ext_deps = "${testExtDeps}";
     buildInputs = pkgs: [pkgs.zlib];
