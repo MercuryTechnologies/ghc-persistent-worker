@@ -26,6 +26,9 @@ data Feature =
   |
   -- | Load bytecode from @.gbc@ artifacts when they're available.
   FeatureGbc
+  |
+  -- | Run evaluations in executors from precompiled bytecode.
+  FeatureStagedEvaluation
   deriving stock (Eq, Show, Ord, Enum, Bounded, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
 
@@ -41,4 +44,5 @@ parseFeatureFlag = \case
   "lazy-byte-code" -> Right FeatureLazyByteCode
   "incr-mod-graph" -> Right FeatureIncrModGraph
   "gbc" -> Right FeatureGbc
+  "staged-evaluation" -> Right FeatureStagedEvaluation
   flag -> Left ("Invalid feature flag: " <> flag)
