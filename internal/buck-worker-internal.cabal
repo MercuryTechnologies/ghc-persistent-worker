@@ -117,6 +117,7 @@ library
                       Internal.Evaluation.Hpt
                       Internal.Evaluation.Result
                       Internal.Evaluation.Run
+                      Internal.Evaluation.Staged
                       Internal.Executor.Evaluation
                       Internal.Executor.Load
                       Internal.Executor.LoaderUpdate
