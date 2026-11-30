@@ -6,6 +6,8 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Text (Text, unpack)
 import Internal.Evaluation.Hpt (evaluateInHpt)
+import Internal.Executor.Load (evaluateStagedGbc)
+import Internal.Executor.Session (Executor)
 import Internal.Log.Logger (newLogger)
 import Internal.Memory (maxMemoryUsage)
 import Types.Args (Args (..))
@@ -67,10 +69,12 @@ evaluateWithLogger task use = do
   result <- use logger
   evaluationResultFromLogger logger result
 
--- | Handle a task of the executor protocol with the executor's persistent worker state.
-evaluateTask :: MVar WorkerState -> ExecutorTask -> IO EvaluationResult
-evaluateTask state = \case
+-- | Handle a task sent by the worker, preserving the executor's state across tasks.
+evaluateTask :: MVar WorkerState -> Executor -> ExecutorTask -> IO EvaluationResult
+evaluateTask worker executorState = \case
   EvaluateHpt task ->
     evaluateWithLogger task \ logger ->
-      Right <$> evaluateInHpt Env {log = logger, state, args = task.args} task
-  EvaluateGbc _ -> executorError (Unsupported "Evaluating a bytecode plan requires the plan session")
+      Right <$> evaluateInHpt Env {log = logger, state = worker, args = task.args} task
+  EvaluateGbc args -> do
+    logger <- newLogger
+    evaluationResultFromLogger logger =<< evaluateStagedGbc executorState args

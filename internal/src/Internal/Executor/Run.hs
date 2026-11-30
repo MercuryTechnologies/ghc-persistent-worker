@@ -7,6 +7,7 @@ import Control.Monad (forever)
 import Control.Monad.Extra (whileM)
 import Data.Functor (void)
 import Internal.Executor.Evaluation (evaluateTask)
+import Internal.Executor.Session (newExecutor)
 import Internal.Executor.Status (ActiveCount, currentStatus, statusIntervalUs, trackActive, withActiveCount)
 import Internal.State (newState)
 import System.IO (hGetLine, hIsEOF, stdin)
@@ -36,8 +37,9 @@ awaitStdinEof =
 runExecutor :: Settings -> (ExecutorHandlers -> IO ()) -> IO ()
 runExecutor settings serve = do
   state <- newState settings
+  executorState <- newExecutor
   withActiveCount \ active ->
     race_ awaitStdinEof $ serve ExecutorHandlers {
       events = statusEvents active,
-      evaluate = \ ExecutorRequest {task} -> trackActive active (evaluateTask state task)
+      evaluate = \ ExecutorRequest {task} -> trackActive active (evaluateTask state executorState task)
     }
