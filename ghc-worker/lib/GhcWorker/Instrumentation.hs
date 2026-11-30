@@ -1,7 +1,7 @@
 module GhcWorker.Instrumentation where
 
 import Common.Grpc (GrpcHandler (..))
-import Control.Concurrent (MVar, modifyMVar, modifyMVar_, readMVar)
+import Control.Concurrent (MVar, modifyMVar, modifyMVar_, withMVar)
 import Control.Concurrent.STM (atomically)
 import Control.Exception (bracket_)
 import GhcWorker.EventClients (EventClients, publishEvent)
@@ -63,12 +63,11 @@ withInstrumentation ::
   GrpcHandler
 withInstrumentation instrChan status stateVar handler =
   GrpcHandler \ commandEnv argv -> do
-    state <- readMVar stateVar
     bracket_ (startJob status) (finishJob status) do
       requestId <- startRequest status
       let events = eventsForRequest requestId (atomically . publishEvent instrChan)
       result <- (handler.create events requestId).run commandEnv argv
-      stats <- mkStats state
+      stats <- withMVar stateVar mkStats
       atomically (publishEvent instrChan stats)
       pure result
 
