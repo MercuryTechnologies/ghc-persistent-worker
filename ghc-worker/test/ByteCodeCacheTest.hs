@@ -7,6 +7,7 @@ import qualified Data.Set as Set
 import GHC.Unit.Types (Module)
 import GHC.Utils.Outputable (showPprUnsafe)
 import Hedgehog (TestT, annotate, assert, failure, (===))
+import Internal.Cache.Bytecode (residentBcos)
 import Numeric.Natural (Natural)
 import Test.Build (compileTarget, metadataArgs, runCompile, runMetadata)
 import Test.Bytecode (enableLazyByteCode, loadedBcos, setByteCodeCacheLimit)
@@ -91,7 +92,7 @@ test_evictBySize =
       _ <- liftIO $ runCompile sessionEnv (plainArgs sessionEnv) keyD
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
-      [showPprUnsafe (moduleFor keyB)] === (showPprUnsafe <$> Map.keys make.bcoCache.entries)
+      [showPprUnsafe (moduleFor keyB)] === (showPprUnsafe <$> Map.keys (residentBcos make))
 
       -- Only modules that are actually referenced by a TH splice (via 'Language.Haskell.TH.Syntax.lift') are ever
       -- linked into the interpreter's loader, tracked by 'Internal.State.Linkables.linkablesSelect' via
@@ -119,4 +120,4 @@ test_touchNoEviction =
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
 
-      (showPprUnsafe <$> Map.keys make.bcoCache.entries) === [showPprUnsafe (moduleFor keyA)]
+      (showPprUnsafe <$> Map.keys (residentBcos make)) === [showPprUnsafe (moduleFor keyA)]

@@ -12,7 +12,10 @@ data BcoCacheEntry =
     -- was last used.
     lastAccess :: Int,
     -- | The number of BCOs contained in the linkable, used as a proxy for size.
-    size :: Int
+    size :: Int,
+    -- | Whether the module's bytecode is currently loaded, i.e. it hasn't been evicted since it was
+    -- last used.
+    resident :: Bool
   }
   deriving stock (Generic)
 
