@@ -3,24 +3,40 @@ module GhcWorker.Grpc where
 import BuckWorkerProto ()
 import Common.Grpc (GrpcHandler, execute, workerMethods)
 import Control.Concurrent.STM (atomically)
-import Control.Concurrent.MVar (MVar, readMVar)
+import Control.Concurrent.MVar (MVar, modifyMVar_, readMVar)
 import Control.Monad (forever)
 import Data.Aeson (eitherDecodeStrict, encode)
 import Data.Binary qualified as Binary
 import Data.ByteString (toStrict)
 import Data.ByteString.Lazy qualified as LBS
+import Data.Foldable (for_)
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text (pack)
-import GhcWorker.EventClients (EventClients, nextEvent, withEventClient)
+import GhcWorker.EventClients (EventClients, nextEvent, publishEvent, withEventClient)
 import GHC.Stats (GCDetails (..), RTSStats (..), getRTSStats)
+import Internal.Cache.Bytecode (residentBcos)
 import Network.GRPC.Common (NextElem (..))
 import Network.GRPC.Common.Protobuf (Proto, defMessage, (&), (.~))
 import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
 import Network.GRPC.Server.StreamType (Methods (..))
 import Proto.Worker (Encoded, Worker)
 import Proto.Worker_Fields qualified as Fields
-import Types.Api (ApiRequest (..), ApiResponse (..), Event (..), SomeApiRequest (..), TaskKind (..), TaskTrigger (..))
+import Types.Api (
+  ApiRequest (..),
+  ApiResponse (..),
+  Event (..),
+  SomeApiRequest (..),
+  Target,
+  TaskKind (..),
+  TaskTrigger (..),
+  TrackedBytecode (..),
+  homeModuleFromGhc,
+  homeModuleMatchTarget,
+  )
 import Types.State (WorkerState (..))
+import Types.State.BcoCache (BcoCacheEntry (..), BcoCacheState (..))
+import Types.State.Make (MakeState (..))
 
 -- | Fetch statistics about the current state of the RTS for instrumentation.
 mkStats :: WorkerState -> IO Event
@@ -65,17 +81,61 @@ triggerTask = \case
   TaskTrigger {task = Execute {}} ->
     pure (ApiFailure "Cannot trigger execute")
 
--- | Dispatch a single decoded 'Command' to the appropriate handler, producing the 'Response'
--- to be JSON-encoded back into the @Send@ RPC's 'Instr.CommandResponse'.
-apiRequest ::
-  MVar WorkerState ->
-  ApiRequest a ->
-  IO (ApiResponse a)
-apiRequest _ = \case
+-- | Compute cache-tracking info for every module ever tracked in 'BcoCacheState.entries' (current residents and
+-- past evictees alike), decorated with whether it has a pending eviction request.
+-- Shared by 'getBytecodeState' (RPC response) and 'pushBytecodeState' (pushed event).
+bytecodeEntries :: WorkerState -> [TrackedBytecode]
+bytecodeEntries state =
+  [
+    TrackedBytecode {
+      key = homeModuleFromGhc m,
+      pendingEviction = Set.member m state.make.bcoCache.pendingEvictions,
+      ..
+    }
+    | (m, BcoCacheEntry {..}) <- Map.toList state.make.bcoCache.entries
+  ]
+
+-- | Snapshot the historic lazily-loaded bytecode cache for the instrumentation UI.
+getBytecodeState :: MVar WorkerState -> IO [TrackedBytecode]
+getBytecodeState stateVar = bytecodeEntries <$> readMVar stateVar
+
+-- | Push a snapshot of the bytecode cache (see 'bytecodeEntries') to the instrumentation channel.
+-- Called whenever the cache may have changed.
+pushBytecodeState :: MVar WorkerState -> EventClients -> IO ()
+pushBytecodeState stateVar clients = do
+  state <- readMVar stateVar
+  atomically (publishEvent clients (BytecodeSnapshot (bytecodeEntries state)))
+
+-- | Apply a bytecode-eviction request to 'WorkerState', recording the matched modules into
+-- 'BcoCacheState.pendingEvictions' without pushing any instrumentation event, so it can be used when instrumentation
+-- is disabled.
+applyEviction :: MVar WorkerState -> Target -> IO ()
+applyEviction stateVar target =
+  modifyMVar_ stateVar \ state -> do
+    let
+      targets = Set.filter matches (Map.keysSet (residentBcos state.make))
+      bcoCache = state.make.bcoCache {pendingEvictions = state.make.bcoCache.pendingEvictions <> targets}
+    pure state {make = state.make {bcoCache}}
+  where
+    matches m = homeModuleMatchTarget (homeModuleFromGhc m) target
+
+-- | Schedule the eviction of the bytecode matching the target and push the updated bytecode state to the
+-- instrumentation channel, if present.
+-- The modules are only unloaded when the next compile job's session is stored (see 'Internal.State.withState').
+--
+-- TODO immediately evict instead of scheduling it
+evictBytecode :: MVar WorkerState -> Maybe EventClients -> Target -> IO ()
+evictBytecode stateVar chan req = do
+  applyEviction stateVar req
+  for_ chan (pushBytecodeState stateVar)
+
+-- | Dispatch a single decoded 'ApiRequest' to the appropriate handler.
+apiRequest :: Maybe EventClients -> MVar WorkerState -> ApiRequest a -> IO (ApiResponse a)
+apiRequest chan stateVar = \case
   TriggerTask trigger ->
     triggerTask trigger
-  EvictBytecode _ ->
-    pure (ApiFailure "Evicting bytecode not supported")
+  EvictBytecode req ->
+    ApiSuccess () <$ evictBytecode stateVar chan req
   Clean _ ->
     pure (ApiFailure "Cleaning not supported")
   TerminateExecutor {} ->
@@ -100,4 +160,4 @@ ghcMethods ::
   GrpcHandler ->
   Methods IO (ProtobufMethodsOf Worker)
 ghcMethods stateVar chan handler =
-  workerMethods (api (apiRequest stateVar)) (events stateVar chan) (execute handler)
+  workerMethods (api (apiRequest chan stateVar)) (events stateVar chan) (execute handler)

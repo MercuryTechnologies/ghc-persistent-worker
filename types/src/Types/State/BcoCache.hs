@@ -2,6 +2,7 @@
 module Types.State.BcoCache where
 
 import Data.Map (Map)
+import Data.Set (Set)
 import GHC.Generics (Generic)
 import GHC.Unit.Types (Module)
 
@@ -26,7 +27,10 @@ data BcoCacheState =
 
     -- | Monotonic counter bumped every time bytecode dependencies are loaded, used as the age of
     -- loader state entries.
-    generation :: Int
+    generation :: Int,
+
+    -- | Modules scheduled for eviction asynchronously, like by an API request.
+    pendingEvictions :: Set Module
   }
   deriving stock (Generic)
 
@@ -34,5 +38,6 @@ emptyBcoCacheState :: BcoCacheState
 emptyBcoCacheState =
   BcoCacheState {
     entries = [],
-    generation = 0
+    generation = 0,
+    pendingEvictions = []
   }

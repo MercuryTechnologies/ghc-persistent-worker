@@ -118,3 +118,17 @@ evictBcoCache hsc_env limit make =
     (_, evicted) = splitEvictions limit sorted
 
     sorted = reverse (List.sortOn ((.lastAccess) . snd) (Map.toList (residentBcos make)))
+
+-- | Unconditionally evict the modules in 'BcoCacheState.pendingEvictions', regardless of recency or size, and clear
+-- the set.
+-- The requests originate from the instrumentation UI and are applied when a session is stored (see
+-- 'Internal.State.withState'). Modules that aren't resident are ignored.
+evictPending :: HscEnv -> MakeState -> IO MakeState
+evictPending hsc_env make =
+  clear <$> unloadEvictedList hsc_env make evicted
+  where
+    clear new = new {bcoCache = new.bcoCache {pendingEvictions = mempty}}
+
+    evicted = Map.toList (Map.restrictKeys (residentBcos make) targets)
+
+    targets = make.bcoCache.pendingEvictions

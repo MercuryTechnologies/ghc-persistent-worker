@@ -5,7 +5,7 @@ import Control.Concurrent (MVar, modifyMVar, modifyMVar_, withMVar)
 import Control.Concurrent.STM (atomically)
 import Control.Exception (bracket_)
 import GhcWorker.EventClients (EventClients, publishEvent)
-import GhcWorker.Grpc (mkStats)
+import GhcWorker.Grpc (mkStats, pushBytecodeState)
 import Internal.Log (dbg)
 import Prelude hiding (log)
 import Types.Api (Events (..), RequestId, eventsForRequest, eventsNoop)
@@ -69,6 +69,7 @@ withInstrumentation instrChan status stateVar handler =
       result <- (handler.create events requestId).run commandEnv argv
       stats <- withMVar stateVar mkStats
       atomically (publishEvent instrChan stats)
+      pushBytecodeState stateVar instrChan
       pure result
 
 -- | Construct a 'GrpcHandler' by passing functioning 'Hooks' to an 'InstrumentedHandler' if the third argument contains

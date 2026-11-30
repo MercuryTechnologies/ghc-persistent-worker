@@ -72,6 +72,18 @@ data UnitSummary =
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary)
 
+-- | Metadata for tracking the loaded bytecode of a module.
+data TrackedBytecode =
+  TrackedBytecode {
+    key :: HomeModule,
+    size :: Int,
+    lastAccess :: Int,
+    resident :: Bool,
+    pendingEviction :: Bool
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (Binary, FromJSON, ToJSON)
+
 -- | Specification for selecting build targets by names, especially from the UI.
 data Target =
   TargetProject
@@ -263,6 +275,9 @@ data Event =
   |
   -- | The project structure at the point when a client connects.
   ProjectStructure { units :: [UnitSummary], settings :: Settings }
+  |
+  -- | Snapshot of the tracked bytecode, sent after each request and after each eviction request.
+  BytecodeSnapshot { entries :: [TrackedBytecode] }
   |
   LogMessage {
     category :: Text,
