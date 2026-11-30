@@ -2,10 +2,12 @@ module Internal.Evaluation.Run where
 
 import Control.Concurrent (MVar)
 import Control.Monad.Catch (ExitCase (..), displayException, generalBracket)
+import Control.Monad.Trans.Except (runExceptT)
 import Data.Foldable (for_, traverse_)
 import Data.Int (Int32)
 import Data.Text (pack, unpack)
 import Internal.Evaluation.Hpt (evaluateInHpt)
+import Internal.Evaluation.Staged (runGbcInExecutor)
 import Internal.Executors.Env (ExecutorsEnv (..))
 import Internal.Executors.Lifecycle (runInExecutor)
 import Prelude hiding (log)
@@ -30,12 +32,14 @@ import Types.Evaluation.Report (
 import Types.Executor.Protocol (
   EvaluationResult (..),
   ExecutorTask (..),
-  ExecutorsError,
+  ExecutorsError (..),
   displayExecutorsError,
   )
 import Types.Executor.Transport (ExecutorTransport)
 import Internal.Executors.Registry (ExecutorRegistry)
+import Types.FeatureFlags (Feature (FeatureStagedEvaluation))
 import Types.Log (Logger (..))
+import Types.Settings (featureOn)
 import Types.Target (TargetSpec (..))
 
 -- | Run an action, publishing 'CompileStart' and 'CompileEnd' with evaluation metadata before and after.
@@ -70,7 +74,28 @@ executorReport logger = \case
     for_ result.logMessages logger.info
     pure result.report
 
-evaluateModule ::
+-- | Run the evaluation in the given executor and extract its report, on behalf of the request with the given id.
+--
+-- Uses bytecode transfer if staged evaluation is enabled, and the executor's own session otherwise.
+dispatchToExecutor ::
+  Env ->
+  ExecutorsEnv ->
+  RequestId ->
+  ExecutorId ->
+  EvaluationArgs ->
+  IO EvalReport
+dispatchToExecutor env@Env {log, args} executorsEnv requestId executorId task =
+  executorReport log =<< inExecutor
+  where
+    -- The settings of the request, not the worker state's, so that the choice
+    -- is fixed for the whole request.
+    inExecutor
+      | featureOn FeatureStagedEvaluation args.settings =
+          runExceptT $ runGbcInExecutor env executorsEnv executorId requestId task
+      | otherwise =
+          runInExecutor executorsEnv executorId requestId (EvaluateHpt task)
+
+dispatchEvaluation ::
   Events ->
   Env ->
   MVar ExecutorRegistry ->
@@ -78,16 +103,15 @@ evaluateModule ::
   RequestId ->
   EvaluationArgs ->
   IO (Int32, Maybe TargetSpec)
-evaluateModule events env@Env {args, log, state} executors transport requestId task = do
-  report <- withEvalEvents events apiTarget process (run >>= logReport)
+dispatchEvaluation events env@Env {args, log, state} executors transport requestId task = do
+  report <- withEvalEvents events apiTarget process (logReport =<< run)
   pure (evalExitCode report.status, Just (TargetModule task.target))
   where
     (process, run) = case args.executor of
-      Just executor -> (True, inExecutor (ExecutorId (pack executor)))
-      Nothing -> (False, evaluateInHpt env task)
-
-    inExecutor executorId =
-      executorReport log =<< runInExecutor executorsEnv executorId requestId (EvaluateHpt task)
+      Just executor ->
+        (True, dispatchToExecutor env executorsEnv requestId (ExecutorId (pack executor)) task)
+      Nothing ->
+        (False, evaluateInHpt env task)
 
     logReport report = do
       traverse_ (log.info . pack) report.result

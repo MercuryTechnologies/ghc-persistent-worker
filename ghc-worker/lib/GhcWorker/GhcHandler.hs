@@ -19,7 +19,7 @@ import GhcWorker.Evaluation (validateEvaluationArgs)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
-import Internal.Evaluation.Run (evaluateModule)
+import Internal.Evaluation.Run (dispatchEvaluation)
 import Internal.Log.Events (loggerWithEvents)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
@@ -83,7 +83,7 @@ dispatch events env executors requestId args =
     failedTarget =
       (if args.interp == Interpreted then TargetModuleInterp else TargetModule) <$> env.args.moduleTarget
 
-    evaluate = evaluateModule events env executors grpcTransport requestId
+    evaluate = dispatchEvaluation events env executors grpcTransport requestId
 
     compile = case env.args.moduleTarget of
       Just target -> do
