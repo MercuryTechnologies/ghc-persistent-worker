@@ -11,15 +11,16 @@ import GHC (Ghc, HscEnv)
 import GHC.Driver.Monad (modifySessionM, withSession)
 import GHC.Unit.Home.Graph (unitEnv_new)
 import Internal.Cache.Bytecode (evictBcoCache)
+import Internal.Executors.State (ExecutorsState, newExecutorsState)
 import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import System.OsPath.Extra (toOsPath)
-import Types.Settings (Settings (..))
 import Types.Log (Logger (..))
+import Types.Settings (Settings (..))
 import Types.State (BinPath (..), WorkerState (..))
-import Internal.Executors.State (ExecutorsState, newExecutorsState)
+import Types.State.BcoCache (emptyBcoCacheState)
 import Types.State.Make (MakeState (..), emptyEModuleGraph, emptyLibLoadState)
 
 newState :: Settings -> IO (MVar WorkerState)
@@ -43,8 +44,7 @@ newState settings = do
       unitIndex,
       bcoLoadState,
       extraLib = emptyLibLoadState,
-      bcoCache = M.empty,
-      bcoAccessCounter = 0
+      bcoCache = emptyBcoCacheState
     }
   }
 

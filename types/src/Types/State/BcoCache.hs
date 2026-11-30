@@ -1,0 +1,35 @@
+-- | State for tracking and evicting bytecode.
+module Types.State.BcoCache where
+
+import Data.Map (Map)
+import GHC.Generics (Generic)
+import GHC.Unit.Types (Module)
+
+-- | Loader state tracking metadata for a single 'Linkable'.
+data BcoCacheEntry =
+  BcoCacheEntry {
+    -- | A measure for the age of this entry, representing the value of 'generation' at the time it
+    -- was last used.
+    lastAccess :: Int,
+    -- | The number of BCOs contained in the linkable, used as a proxy for size.
+    size :: Int
+  }
+  deriving stock (Generic)
+
+data BcoCacheState =
+  BcoCacheState {
+    -- | Track loader state entries for unloading.
+    entries :: Map Module BcoCacheEntry,
+
+    -- | Monotonic counter bumped every time bytecode dependencies are loaded, used as the age of
+    -- loader state entries.
+    generation :: Int
+  }
+  deriving stock (Generic)
+
+emptyBcoCacheState :: BcoCacheState
+emptyBcoCacheState =
+  BcoCacheState {
+    entries = [],
+    generation = 0
+  }

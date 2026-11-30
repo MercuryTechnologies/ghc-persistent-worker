@@ -67,6 +67,7 @@ library
     Types.Orchestration
     Types.Settings
     Types.State
+    Types.State.BcoCache
     Types.State.Make
     Types.Target
     Types.Text

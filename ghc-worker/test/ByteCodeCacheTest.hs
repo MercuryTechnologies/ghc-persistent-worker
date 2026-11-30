@@ -19,7 +19,8 @@ import Test.Tasty (TestTree)
 import Types.Args (Args)
 import Types.Env (Env (..))
 import Types.State (WorkerState (..))
-import Types.State.Make (BcoCacheEntry (..), MakeState (..))
+import Types.State.BcoCache (BcoCacheEntry (..), BcoCacheState (..))
+import Types.State.Make (MakeState (..))
 import Types.Target (ModuleTarget (..))
 
 keyA, keyB, keyC, keyD :: ModuleKey
@@ -70,7 +71,7 @@ buildUpToC sessionEnv = do
 sizeOfA :: Env -> TestT IO Int
 sizeOfA env = do
   WorkerState {make} <- liftIO $ readMVar env.state
-  case Map.lookup (moduleFor keyA) make.bcoCache of
+  case Map.lookup (moduleFor keyA) make.bcoCache.entries of
     Nothing -> do
       annotate "module A was not tracked in the bytecode cache after compiling its dependent splice"
       failure
@@ -90,14 +91,14 @@ test_evictBySize =
       _ <- liftIO $ runCompile sessionEnv (plainArgs sessionEnv) keyD
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
-      [showPprUnsafe (moduleFor keyB)] === (showPprUnsafe <$> Map.keys make.bcoCache)
+      [showPprUnsafe (moduleFor keyB)] === (showPprUnsafe <$> Map.keys make.bcoCache.entries)
 
       -- Only modules that are actually referenced by a TH splice (via 'Language.Haskell.TH.Syntax.lift') are ever
       -- linked into the interpreter's loader, tracked by 'Internal.State.Linkables.linkablesSelect' via
-      -- 'ldAllLinkables' and mirrored 1:1 into 'MakeState.bcoCache'. Module A is spliced by C, module B is spliced
+      -- 'ldAllLinkables' and mirrored 1:1 into 'BcoCacheState.entries'. Module A is spliced by C, module B is spliced
       -- by D; C and D themselves are never splice targets of anything (D depends only on B, not on C), so they are
       -- never loaded into the interpreter at all -- independently of the LRU eviction exercised above, which only
-      -- ever unloads modules that were tracked in 'bcoCache' in the first place.
+      -- ever unloads modules that were tracked in 'BcoCacheState.entries' in the first place.
       bcos <- loadedBcos sessionEnv.env
       let modules = [modFs | (_, modFs, _) <- bcos]
       assert (not (any (== "Unit0Module0") modules))
@@ -118,4 +119,4 @@ test_touchNoEviction =
 
       WorkerState {make} <- liftIO $ readMVar sessionEnv.env.state
 
-      (showPprUnsafe <$> Map.keys make.bcoCache) === [showPprUnsafe (moduleFor keyA)]
+      (showPprUnsafe <$> Map.keys make.bcoCache.entries) === [showPprUnsafe (moduleFor keyA)]

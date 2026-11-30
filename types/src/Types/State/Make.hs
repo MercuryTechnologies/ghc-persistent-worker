@@ -13,7 +13,8 @@ import GHC.Data.Graph.Directed (Node)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Unit.Env (HomeUnitGraph)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey)
-import GHC.Unit.Types (Module, UnitId)
+import GHC.Unit.Types (UnitId)
+import Types.State.BcoCache (BcoCacheState)
 
 #if defined(UNIT_INDEX)
 
@@ -96,15 +97,6 @@ emptyEModuleGraph = EModuleGraph
     keyIndexNodeMap = emptyKINMap
   }
 
--- | Loader state tracking metadata for a single 'Linkable'.
-data BcoCacheEntry =
-  BcoCacheEntry {
-    -- | A measure for the age of this entry, representing the value of 'bcoAccessCounter' at the time it was last used.
-    lastAccess :: Int,
-    -- | The number of BCOs contained in the linkable, used as a proxy for size.
-    size :: Int
-  }
-
 -- | Per-module GHC flags (e.g. from @per_module_plugins@) for fixed nodes
 type FixedNodeFlags = M.Map NodeKey (NonEmpty String)
 
@@ -169,9 +161,6 @@ data MakeState =
     -- | Unit-level extra native library dependencies are loaded by checking in LibLoadState explicitly.
     extraLib :: LibLoadState,
 
-    -- | Track loader state entries for unloading.
-    bcoCache :: M.Map Module BcoCacheEntry,
-
-    -- | Monotonic counter bumped every time bytecode dependencies are loaded, used as the age of loader state entries.
-    bcoAccessCounter :: Int
+    -- | Track bytecode for eviction.
+    bcoCache :: BcoCacheState
   }
