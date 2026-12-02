@@ -55,13 +55,18 @@
 
     };
 
+    output.expose = {
+      appimage = false;
+      static = false;
+    };
+
     internal.hixCli.dev = true;
 
   })
 
-  (import ./ops/packages.nix)
-  (import ./ops/tools.nix)
   (import ./ops/package-sets.nix inputs)
+  ./ops/packages.nix
+  ./ops/tools.nix
 
   ];
 

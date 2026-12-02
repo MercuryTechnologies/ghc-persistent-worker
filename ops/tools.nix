@@ -2,7 +2,7 @@
 
   inherit (util) build;
 
-  serverPkg = build.packages.min.ghc-server.package;
+  serverPkg = config.pkgs.writeText "ghc-server-placeholder" "not implemented";
 
   # Prebuilt ext dep packages for the mwb-26-04-linkables GHC, used by profiling apps.
   fixedExtDeps = import ./test-ext-deps.nix {

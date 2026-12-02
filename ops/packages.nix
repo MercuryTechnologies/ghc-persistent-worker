@@ -119,6 +119,7 @@
           "optparse-applicative"
           "process"
           "text"
+          "unix"
         ];
       };
       executables.buck-proxy = {
@@ -361,6 +362,12 @@
           default = false;
         };
 
+        ghc-debug = {
+          description = "Enable ghc-debug integration";
+          manual = true;
+          default = false;
+        };
+
       };
 
       when = [
@@ -379,6 +386,10 @@
         {
           condition = "flag(linkables)";
           cpp-options = ["-DLINKABLES"];
+        }
+        {
+          condition = "flag(ghc-debug)";
+          cpp-options = ["-DGHC_DEBUG"];
         }
       ];
 

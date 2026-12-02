@@ -66,7 +66,7 @@
 
   overrides_mwb_flag = extra: {enable, ...}: let
 
-    flags = builtins.foldl' (z: flag: enable flag z) [] extra;
+    flags = builtins.foldl' (z: flag: enable flag z) (enable "ghc-debug" []) extra;
 
   in {
     buck-worker-types = flags;
@@ -96,11 +96,6 @@
     nodoc (force (source.sub (config.pkgs.fetchFromGitHub { inherit owner repo rev hash; }) path));
 
 in {
-
-  envs.ghc910 = {
-    expose.scoped = true;
-    overrides = [envOverrides ({notest, ...}: { ghc-worker = notest; })];
-  };
 
   envs.dev = latestEnv [] // {
     buildInputs = pkgs: [pkgs.zlib pkgs.snappy pkgs.protobuf build.envs.dev.toolchain.packages.proto-lens-protoc];
@@ -220,6 +215,7 @@ in {
 
   envs.tools = {
     expose.scoped = true;
+    package-set.gen-overrides = false;
     packages = ["ghc-debug-brick" "eventlog2html" "hp2pretty" "ghc-events" "profiteur"];
     overrides = {force, ...}: {
       ghc-prof = force;
@@ -281,7 +277,7 @@ in {
         rev = "b2bc53a1ebbb2fa48ca1c6b49cfaad8eea8beabc";
         hash = "sha256-qdhfA+AkaB/IZsmeQOfsfZyuPxnY8bbYwO/yHcmjzak=";
       };
-      doctest-parallel = self.doctest;
+      doctest-parallel = drv self.doctest;
       fourmolu = drv null;
       ghc-lib-parser = hackage "9.12.2.20250421" "0qxi41zr50chrr6isyfpff5kq6kqxhc5iri6a8ixvz27042a0hsq";
       ghc-lib-parser-ex = hackage "9.12.0.0" "1kxdwr1vpjn4rlhbvajdh25zjl3wyl8lli0krmdxlp03jg4p2vlx";
