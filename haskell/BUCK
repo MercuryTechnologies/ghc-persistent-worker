@@ -21,6 +21,7 @@ load("@toolchains//:haskell_all.bzl", "haskell_toolchain_all")
     "ghci",
     "os-string",
     "process",
+    "stm",
     "text",
     "time",
     "transformers",

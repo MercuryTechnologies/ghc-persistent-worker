@@ -2,7 +2,7 @@ module GhcWorker.Instrumentation where
 
 import Common.Grpc (GrpcHandler (..))
 import Control.Concurrent (MVar, modifyMVar, modifyMVar_, readMVar)
-import Control.Concurrent.Chan (Chan, writeChan)
+import Control.Concurrent.STM (TChan, atomically, writeTChan)
 import Control.Exception (bracket_)
 import GhcWorker.Grpc (mkStats)
 import Internal.Log (dbg)
@@ -55,7 +55,7 @@ finishJob var = do
 -- The handler is initialized by passing 'Hooks' to its constructor function, which contains callbacks for sending
 -- additional messages.
 withInstrumentation ::
-  Chan Event ->
+  TChan Event ->
   MVar WorkerStatus ->
   MVar WorkerState ->
   InstrumentedHandler ->
@@ -65,10 +65,10 @@ withInstrumentation instrChan status stateVar handler =
     state <- readMVar stateVar
     bracket_ (startJob status) (finishJob status) do
       requestId <- startRequest status
-      let events = eventsForRequest requestId (writeChan instrChan)
+      let events = eventsForRequest requestId (atomically . writeTChan instrChan)
       result <- (handler.create events).run commandEnv argv
       stats <- mkStats state
-      writeChan instrChan stats
+      atomically (writeTChan instrChan stats)
       pure result
 
 -- | Construct a 'GrpcHandler' by passing functioning 'Hooks' to an 'InstrumentedHandler' if the third argument contains
@@ -77,7 +77,7 @@ toGrpcHandler ::
   InstrumentedHandler ->
   MVar WorkerStatus ->
   MVar WorkerState ->
-  Maybe (Chan Event) ->
+  Maybe (TChan Event) ->
   GrpcHandler
 toGrpcHandler createHandler status stateVar = \case
   Nothing -> createHandler.create eventsNoop

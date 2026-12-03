@@ -11,7 +11,7 @@ import Internal.Log (dbg, dbgT, decorateDiagnostic, renderLogMessage)
 import Prelude hiding (log)
 import Test.Data.TestLog (DiagnosticEntry (..), TestLog (..), emptyTestLog)
 import qualified Types.Log as Log
-import Types.Log (Logger (Logger), renderSDoc)
+import Types.Log (Logger (..), renderSDoc)
 
 modifyLog :: IORef a -> (a -> a) -> IO ()
 modifyLog logVar f =
@@ -48,7 +48,7 @@ testLogger logVar =
     debugD = debug . renderSDoc,
     info = debug,
     infoD = debug . renderSDoc,
-    fatal = \ message -> modifyLog logVar \ log -> log {fatal = renderSDoc message : log.fatal},
+    fatal = \ message -> modifyLog logVar \ TestLog {..} -> TestLog {fatal = renderSDoc message : fatal, ..},
     ghcAction = testGhcAction logVar,
     flush = testLogFlush logVar,
     peek = testLogFlush logVar

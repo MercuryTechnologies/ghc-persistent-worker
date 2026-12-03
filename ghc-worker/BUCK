@@ -66,6 +66,7 @@ haskell_library(
         "//haskell:optparse-applicative",
         "//haskell:os-string",
         "//haskell:process",
+        "//haskell:stm",
         "//haskell:text",
         "//grpc:buck-worker-grpc",
         "//internal:buck-worker-internal",

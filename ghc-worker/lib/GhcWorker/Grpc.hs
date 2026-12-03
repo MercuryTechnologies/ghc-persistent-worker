@@ -2,7 +2,7 @@ module GhcWorker.Grpc where
 
 import BuckWorkerProto ()
 import Common.Grpc (GrpcHandler, execute, workerMethods)
-import Control.Concurrent.Chan (Chan, dupChan, readChan)
+import Control.Concurrent.STM (TChan, atomically, dupTChan, readTChan)
 import Control.Concurrent.MVar (MVar, modifyMVar_, readMVar)
 import Control.Monad (forever)
 import Data.Aeson (eitherDecodeStrict, encode)
@@ -37,22 +37,22 @@ mkStats _ = do
       , cpuNs = fromIntegral s.cpu_ns
       }
 
--- | Implementation of the streaming @Events@ method, forwarding the 'Chan' to each consumer.
+-- | Implementation of the streaming @Events@ method, forwarding the broadcast 'TChan' to each consumer.
 events ::
   MVar WorkerState ->
-  Maybe (Chan Event) ->
+  Maybe (TChan Event) ->
   (NextElem (Proto Encoded) -> IO ()) ->
   IO ()
 events _ Nothing callback = callback NoNextElem
 events stateVar (Just chan) callback = do
   state <- readMVar stateVar
-  myChan <- dupChan chan
+  myChan <- atomically (dupTChan chan)
   stats <- mkStats state
   callback $ NextElem $
     defMessage
       & Fields.payload .~ toStrict (Binary.encode stats)
   forever $ do
-    msg <- readChan myChan
+    msg <- atomically (readTChan myChan)
     callback $ NextElem $
       defMessage
         & Fields.payload .~ toStrict (Binary.encode msg)
@@ -102,7 +102,7 @@ api run req = do
 -- | Server methods for the @worker@ proto.
 ghcMethods ::
   MVar WorkerState ->
-  Maybe (Chan Event) ->
+  Maybe (TChan Event) ->
   GrpcHandler ->
   Methods IO (ProtobufMethodsOf Worker)
 ghcMethods stateVar chan handler =

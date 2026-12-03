@@ -85,6 +85,7 @@ library
     optparse-applicative,
     os-string,
     process,
+    stm,
     text
   if (flag(ghc-debug))
     build-depends:

@@ -4,7 +4,8 @@ module GhcWorker.Run where
 
 import BuckWorkerProto (Worker)
 import Control.Applicative (many, optional, (<|>))
-import Control.Concurrent (MVar, newChan, newMVar)
+import Control.Concurrent (MVar, newMVar)
+import Control.Concurrent.STM (newBroadcastTChanIO)
 import Data.Bifunctor (first)
 import Data.Text (pack, unpack)
 import GhcWorker.GhcHandler (ghcHandler)
@@ -97,7 +98,7 @@ createMethods ::
   Maybe TraceId ->
   IO (Methods IO (ProtobufMethodsOf Worker))
 createMethods settings state status traceId = do
-  instrChan <- if featureOn FeatureInstrument settings then Just <$> newChan else pure Nothing
+  instrChan <- if featureOn FeatureInstrument settings then Just <$> newBroadcastTChanIO else pure Nothing
   pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state traceId) status state instrChan))
 
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
