@@ -44,7 +44,8 @@ import Types.Args (Args (..), buildPlanAll)
 import Types.BuildPlan (BuildPlan (..))
 import Types.CachedDeps (CachedBuildPlans)
 import Types.Env (Env (..))
-import Types.FeatureFlags (FeatureFlags (..))
+import Types.FeatureFlags (Feature (..))
+import Types.Settings (featureOn)
 import Types.Log (Logger (..))
 import Types.State (WorkerState (..))
 import Types.Target (TargetSpec (..), UnitTarget (..))
@@ -187,7 +188,7 @@ computeMetadata env = do
       dflags <- getSessionDynFlags
       for_ env.args.cachedBuildPlans \ bp ->
         withSession \ hsc_env ->
-          liftIO $ modifyMVar env.state \ state -> loadCachedDepUnits env.log dflags bp env.args.features (state, hsc_env)
+          liftIO $ modifyMVar env.state \ state -> loadCachedDepUnits env.log dflags bp env.args.settings (state, hsc_env)
       pure (Just ())
     logTimed env.log "Computing module graph" do
       MaybeT $ runSession env $ withDynFlags \ dflags srcs -> do
@@ -197,7 +198,7 @@ computeMetadata env = do
         module_graph <- writeMetadata env.args staticUnits (fst <$> srcs)
         liftIO do
           unless (transientUnit env) $
-            updateMakeStateVar env.state (storeModuleGraph env.args.features.useIncrModGraph module_graph)
+            updateMakeStateVar env.state (storeModuleGraph (featureOn FeatureIncrModGraph env.args.settings) module_graph)
           for_ dflags.stubDir \ stubdir -> do
             env.log.debug ("Creating stubdir: " ++ stubdir)
             createDirectoryIfMissing False stubdir

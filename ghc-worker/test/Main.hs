@@ -20,6 +20,7 @@ import ModuleGraphIncrTest (test_moduleGraphIncr)
 import ProjectBuildTest (test_projectBuild)
 import Resource.BasicTest (test_resources)
 import ScheduleTest (test_sortScheduleOrder)
+import SettingsTest (test_settings)
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Data.Env (testConfigOptions)
 import Test.Tasty (
@@ -62,6 +63,7 @@ testsGeneral :: [TestTree]
 testsGeneral =
   [
     test_parseBuckArgs,
+    test_settings,
     test_depFiles,
     test_cacheUnits,
     test_imports,

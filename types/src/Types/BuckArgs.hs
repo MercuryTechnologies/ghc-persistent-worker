@@ -28,8 +28,8 @@ import Types.Args (
   parseBuildPlanKey,
   )
 import Types.Compat.GHC914 (sanitizeGhcArgs)
-import Types.FeatureFlags (FeatureFlags, defaultFeatureFlags)
 import Types.Grpc (CommandEnv (..), RequestArgs (..))
+import Types.Settings (Settings, defaultSettings)
 import Types.Target (ModuleTarget (..))
 
 data Mode =
@@ -246,8 +246,8 @@ parseField = \case
 
     keys = intercalate " | " ("all" : (buildPlanKey <$> toList buildPlanAll))
 
-toGhcArgs :: BuckArgs -> Maybe FeatureFlags -> IO Args
-toGhcArgs args features = do
+toGhcArgs :: BuckArgs -> Maybe Settings -> IO Args
+toGhcArgs args settings = do
   cachedDeps <- traverse (decodeJsonArg "--dep-modules" . toOsPath) args.depModules
   cachedBuildPlans <- traverse (decodeJsonArg "--dep-units" . toOsPath) args.depUnits
   staticBuildPlans <- traverse (decodeJsonArg "--dep-units-static" . toOsPath) args.depUnitsStatic
@@ -284,7 +284,7 @@ toGhcArgs args features = do
     cachedDeps,
     homeUnit = args.homeUnit,
     isBinary = args.isBinary,
-    features = fromMaybe defaultFeatureFlags features,
+    settings = fromMaybe defaultSettings settings,
     unitArgsPath = args.ghcArgsFile,
     unitBuckArgsPath = args.unitBuckArgsPath,
     depUnitsPath = args.depUnitsPath

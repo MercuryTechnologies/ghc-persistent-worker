@@ -5,6 +5,8 @@ module GhcWorker.Run where
 import BuckWorkerProto (Worker)
 import Control.Applicative (many, optional, (<|>))
 import Control.Concurrent (MVar, newChan, newMVar)
+import Data.Bifunctor (first)
+import Data.Text (pack, unpack)
 import GhcWorker.GhcHandler (ghcHandler)
 import GhcWorker.Grpc (ghcMethods)
 import GhcWorker.Instrumentation (WorkerStatus (..), toGrpcHandler)
@@ -29,11 +31,12 @@ import Options.Applicative (
   strOption,
   (<**>),
   )
-import Types.FeatureFlags (FeatureFlag (..), FeatureFlags (..), defaultFeatureFlags, parseByteSize)
+import System.OsPath.Extra (toOsPath)
+import Types.FeatureFlags (Feature (..), parseFeatureFlag)
 import Types.Log (TraceId (..))
 import Types.Orchestration (ServerSocketPath (..), serverSocketFromPath)
+import Types.Settings (Settings (..), defaultSettings, featureOn, parseByteSize, setFeature)
 import Types.State (WorkerState (..))
-import System.OsPath.Extra (toOsPath)
 
 -- | Global options for the worker, passed when the process is started, in contrast to request options stored in
 -- 'BuckArgs'.
@@ -43,38 +46,24 @@ data CliOptions =
     serve :: ServerSocketPath,
 
     -- | Runtime feature flags.
-    features :: FeatureFlags
+    settings :: Settings
   }
   deriving stock (Eq, Show)
 
 -- | Parser for runtime feature flags.
-featureFlagsParser :: Parser FeatureFlags
+featureFlagsParser :: Parser Settings
 featureFlagsParser =
   applyFlags <$> many (
     (option (flagOption True) (long "enable" <> metavar "FEATURE" <> help "Enable an optional feature"))
     <|>
     (option (flagOption False) (long "disable" <> metavar "FEATURE" <> help "Disable an optional feature"))
-    )
+  )
   where
-    applyFlags =
-      flip foldl' defaultFeatureFlags \ flags -> \case
-        (fixedNodesCache, FeatureFixedNodesCache) -> flags {fixedNodesCache}
-        (flagParser, FeatureFlagParser) -> flags {flagParser}
-        (concurrentInitUnits, FeatureConcurrentInitUnits) -> flags {concurrentInitUnits}
-        (instrument, FeatureInstrument) -> flags {instrument}
-        (lazyByteCode, FeatureLazyByteCode) -> flags {lazyByteCode}
-        (useIncrModGraph, FeatureIncrModGraph) -> flags {useIncrModGraph}
+    applyFlags = foldl' (flip ($)) defaultSettings
 
     flagOption value = do
-      flag <- eitherReader \case
-        "fixed-nodes-cache" -> Right FeatureFixedNodesCache
-        "flag-parser" -> Right FeatureFlagParser
-        "concurrent-init-units" -> Right FeatureConcurrentInitUnits
-        "instrument" -> Right FeatureInstrument
-        "lazy-byte-code" -> Right FeatureLazyByteCode
-        "incr-mod-graph" -> Right FeatureIncrModGraph
-        flag -> Left ("Invalid feature flag: " ++ flag)
-      pure (value, flag)
+      feature <- eitherReader (first unpack . parseFeatureFlag . pack)
+      pure (setFeature feature value)
 
 -- | Parser for '--max-bytecode', bounding the loader state size.
 maxBytecodeParser :: Parser (Maybe Int)
@@ -92,7 +81,7 @@ cliOptionsParser = do
   serve <- serverSocketFromPath . toOsPath <$> strOption (long "serve" <> metavar "SOCKET" <> help "Socket path for the GHC server")
   features0 <- featureFlagsParser
   maxBytecode <- maxBytecodeParser
-  pure CliOptions {serve, features = features0 {lazyByteCodeCacheLimit = maxBytecode}}
+  pure CliOptions {serve, settings = features0 {lazyByteCodeCacheLimit = maxBytecode}}
 
 cliOptionsParserInfo :: ParserInfo CliOptions
 cliOptionsParserInfo =
@@ -102,21 +91,21 @@ cliOptionsParserInfo =
 -- | Construct the @worker@ service for the persistent worker.
 -- Instrumentation is only active if the feature flag is enabled.
 createMethods ::
+  Settings ->
   MVar WorkerState ->
-  FeatureFlags ->
   MVar WorkerStatus ->
   Maybe TraceId ->
   IO (Methods IO (ProtobufMethodsOf Worker))
-createMethods state features status traceId = do
-  instrChan <- if features.instrument then Just <$> newChan else pure Nothing
-  pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state features traceId) status state instrChan))
+createMethods settings state status traceId = do
+  instrChan <- if featureOn FeatureInstrument settings then Just <$> newChan else pure Nothing
+  pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state settings traceId) status state instrChan))
 
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
 runWorker :: CliOptions -> IO ()
-runWorker CliOptions {serve, features} = do
+runWorker CliOptions {serve, settings} = do
   state <- newState
   status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
-  methods <- createMethods state features status traceId
+  methods <- createMethods settings state status traceId
   runCentralGhcSpawned methods serve
   where
     traceId = if null serve.traceId then Nothing else Just (TraceId serve.traceId)

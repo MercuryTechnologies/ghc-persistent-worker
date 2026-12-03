@@ -15,7 +15,7 @@ import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
 import System.OsPath.Extra (toOsPath)
-import Types.FeatureFlags (FeatureFlags (..))
+import Types.Settings (Settings (..))
 import Types.Log (Logger (..))
 import Types.State (BinPath (..), WorkerState (..))
 import Types.State.Make (
@@ -66,16 +66,16 @@ updateMakeStateVar var f = modifyMakeState var (\ s -> pure (f s, ()))
 
 -- | Restore the HUG, module graph and interpreter state from the worker state, since those are the only two components
 -- modified by the worker that aren't already shared by the base session.
--- After the program completes, if lazy bytecode unloading is enabled ('FeatureFlags.lazyByteCodeCacheLimit'), evicts
+-- After the program completes, if lazy bytecode unloading is enabled ('Settings.lazyByteCodeCacheLimit'), evicts
 -- least-recently-used lazily-loaded bytecode entries exceeding the configured size limit.
 withState ::
   Logger ->
-  FeatureFlags ->
+  Settings ->
   MVar WorkerState ->
   ((WorkerState, HscEnv) -> IO (WorkerState, HscEnv)) ->
   Ghc a ->
   Ghc a
-withState logger features stateVar setup prog = do
+withState logger settings stateVar setup prog = do
   modifySessionM restore
   prog <* withSession store
   where
@@ -87,7 +87,7 @@ withState logger features stateVar setup prog = do
     store hsc_env =
       liftIO $ modifyMVar_ stateVar \ state -> do
         make0 <- Make.storeState logger hsc_env state.make
-        make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) features.lazyByteCodeCacheLimit
+        make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) settings.lazyByteCodeCacheLimit
         pure state {make = make1}
 
 dumpState ::
