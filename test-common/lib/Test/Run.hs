@@ -10,6 +10,7 @@ import Data.IORef (IORef, readIORef)
 import Data.List.NonEmpty (nonEmpty)
 import qualified Data.Set as Set
 import Data.Set (Set)
+import qualified Data.Text as Text
 import GHC (Ghc)
 import GHC.Driver.Monad (reflectGhc, reifyGhc)
 import GHC.Stack (HasCallStack, withFrozenCallStack)
@@ -101,11 +102,11 @@ sessionFailedMessage desc TestLog {diagnostics, fatal, messages} =
   where
     headline = "The test session '" ++ desc ++ "' failed (returning Nothing)."
 
-    diagSection = section "Diagnostics:" [d.rendered | d <- diagnostics]
+    diagSection = section "Diagnostics:" [Text.unpack d.rendered | d <- diagnostics]
 
-    fatalSection = section "Fatal errors:" fatal
+    fatalSection = section "Fatal errors:" (Text.unpack <$> fatal)
 
-    debugSection = section "Debug messages:" messages
+    debugSection = section "Debug messages:" (Text.unpack <$> messages)
 
     section title msgs =
       if null msgs
@@ -133,7 +134,7 @@ expectDiagnostics expected TestLog {diagnostics} =
   withFrozenCallStack do
     for_ (nonEmpty offenders) \ diags ->
       failWith Nothing $ unlines $ "The test session emitted unexpected diagnostics:" :
-      concat [["", "Code " ++ maybe "<unknown>" show code ++ ":", "", msg] | (msg, code) <- toList diags]
+      concat [["", "Code " ++ maybe "<unknown>" show code ++ ":", "", Text.unpack msg] | (msg, code) <- toList diags]
   where
     offenders = [(d.rendered, d.code) | d <- diagnostics, unexpected d.code]
 

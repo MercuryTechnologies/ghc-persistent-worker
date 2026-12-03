@@ -12,6 +12,7 @@ import Data.List.NonEmpty (toList)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Set (Set)
 import qualified Data.Set as Set
+import qualified Data.Text as Text
 import GHC (
   DynFlags (..),
   Ghc,
@@ -208,7 +209,7 @@ computeMetadata events env = do
           unless (transientUnit env) do
             updateMakeStateVar env.state (storeModuleGraph (featureOn FeatureIncrModGraph settings) module_graph)
           for_ dflags.stubDir \ stubdir -> do
-            env.log.debug ("Creating stubdir: " ++ stubdir)
+            env.log.debug ("Creating stubdir: " <> Text.pack stubdir)
             createDirectoryIfMissing False stubdir
         pure (Just target)
   readIORef started >>= traverse_ \ spec -> do
@@ -218,7 +219,7 @@ computeMetadata events env = do
         CompileEnd {
           target = uiTarget,
           exitCode = if isJust res then 0 else 1,
-          stderr = unlines logged,
+          stderr = Text.unpack (Text.unlines logged),
           requestId
         }
   logMemStats "after metadata" env.log

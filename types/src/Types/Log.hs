@@ -2,8 +2,10 @@ module Types.Log where
 
 import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.IO.Class (MonadIO, liftIO)
+import qualified Data.Text as Text
+import Data.Text (Text)
 import GHC.Utils.Logger (LogAction)
-import GHC.Utils.Outputable (SDoc)
+import GHC.Utils.Outputable (SDoc, showPprUnsafe)
 import Prelude hiding (log)
 import Types.Target (TargetSpec (..))
 
@@ -24,8 +26,8 @@ newtype TraceId =
 -- a log file.
 data Log =
   Log {
-    diagnostics :: [String],
-    other :: [(String, LogLevel)],
+    diagnostics :: [Text],
+    other :: [(Text, LogLevel)],
     traceId :: Maybe TraceId,
     target :: Maybe TargetSpec
   }
@@ -43,13 +45,18 @@ newLog traceId =
 data Logger =
   Logger {
     setTarget :: TargetSpec -> IO (),
-    debug :: String -> IO (),
+    debug :: Text -> IO (),
     debugD :: SDoc -> IO (),
-    info :: String -> IO (),
+    info :: Text -> IO (),
     infoD :: SDoc -> IO (),
     fatal :: SDoc -> IO (),
     ghcAction :: LogAction,
-    flush :: IO [String],
+    flush :: IO [Text],
     -- | The messages that 'flush' would return, without writing the log file or clearing the log.
-    peek :: IO [String]
+    peek :: IO [Text]
   }
+
+-- | Render an 'SDoc' for the 'Logger' handlers.
+renderSDoc :: SDoc -> Text
+renderSDoc =
+  Text.pack . showPprUnsafe

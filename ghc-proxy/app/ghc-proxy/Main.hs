@@ -3,7 +3,7 @@ module Main where
 import Control.Concurrent (MVar)
 import Control.Exception (SomeException (..), displayException, try)
 import Data.Foldable (traverse_)
-import Internal.Log (dbg, newLogger)
+import Internal.Log (dbgT, newLogger)
 import Internal.Metadata (proxyMetadata)
 import Internal.State (newState)
 import Prelude hiding (log)
@@ -33,7 +33,7 @@ main = do
   hSetBuffering stderr LineBuffering
   (env, _) <- envFromArgs =<< getArgs
   result <- try (proxyMetadata env)
-  traverse_ dbg =<< env.log.flush
+  traverse_ dbgT =<< env.log.flush
   case result of
     Right True ->
       pure ()

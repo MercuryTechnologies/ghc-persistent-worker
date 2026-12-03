@@ -14,6 +14,7 @@ import Data.List.NonEmpty (NonEmpty ((:|)), groupBy)
 import Data.Map.Strict qualified as M (Map, insert, lookup)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Set qualified as Set (insert, member, singleton)
+import Data.Text qualified as Text
 import Data.Time (getCurrentTime)
 import Data.Traversable (for)
 import Data.Tuple (swap)
@@ -233,7 +234,7 @@ loadCachedDep log settings interp hsc_env name ifaceFile mod_load_state =
     RequestBCO lock hmi -> loadHmiFull hmi >> putMVar lock () >> pure Loaded
   where
     loadHmiOnlyInterface = do
-      logTimed log ("Loading HPT module from cache (interface): " ++ fromOsPath ifaceFile) do
+      logTimed log ("Loading HPT module from cache (interface): " <> Text.pack (fromOsPath ifaceFile)) do
         hm_iface <- loadIface
         !hm_details <- initModDetails hsc_env hm_iface
         let hmi = HomeModInfo {
@@ -245,7 +246,7 @@ loadCachedDep log settings interp hsc_env name ifaceFile mod_load_state =
         pure hmi
 
     loadHmiFull HomeModInfo {hm_iface, hm_details} = do
-      logTimed log ("Loading HPT module from cache (BCO): " ++ fromOsPath ifaceFile) do
+      logTimed log ("Loading HPT module from cache (BCO): " <> Text.pack (fromOsPath ifaceFile)) do
         homeMod_bytecode <-
           if featureOn FeatureLazyByteCode settings
 #if defined(LINKABLES)

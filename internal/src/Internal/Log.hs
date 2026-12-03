@@ -7,6 +7,9 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Fixed (Milli, Pico)
 import Data.Foldable (traverse_)
 import Data.Hashable (hash)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import qualified Data.Text.IO as Text
 import Data.Time (diffUTCTime, getCurrentTime, nominalDiffTimeToSeconds)
 import GHC (Ghc, Severity (SevIgnore), SrcSpan)
 import GHC.Driver.DynFlags (getDynFlags)
@@ -34,7 +37,7 @@ import System.FilePath (addExtension, takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
 import Text.Printf (printf)
-import Types.Log (Log (..), LogLevel (..), Logger (..), TraceId (..))
+import Types.Log (Log (..), LogLevel (..), Logger (..), TraceId (..), renderSDoc)
 import Types.Target (TargetSpec (..), renderTargetSpec)
 
 -- | After the current request's target has been determined, the log state can be updated to generate more specific log
@@ -56,7 +59,7 @@ withLog_ logVar f =
 logDiagnostics ::
   MonadIO m =>
   MVar Log ->
-  String ->
+  Text ->
   m ()
 logDiagnostics logVar msg =
   liftIO $ mapLog logVar \ Log {diagnostics, ..} ->
@@ -66,7 +69,7 @@ logOther ::
   MonadIO m =>
   MVar Log ->
   LogLevel ->
-  String ->
+  Text ->
   m ()
 logOther logVar level msg =
   liftIO $ mapLog logVar \ Log {other, ..} ->
@@ -88,8 +91,9 @@ decorateDiagnostic flags msg_class srcSpan msg = do
   where
     message = mkLocMessageWarningGroups (log_show_warn_groups flags) msg_class srcSpan msg
 
-renderLogMessage :: LogFlags -> SDoc -> String
-renderLogMessage flags = renderWithContext (log_default_user_context flags)
+renderLogMessage :: LogFlags -> SDoc -> Text
+renderLogMessage flags =
+  Text.pack . renderWithContext (log_default_user_context flags)
 
 -- | This mostly resembles the native GHC action, but we write everything to the 'Log' state.
 logGhcAction :: MVar Log -> LogAction
@@ -116,14 +120,14 @@ logDir =
 --
 -- If the session fails before the target could be determined, this is 'Nothing', so we choose @unknown@ for the file
 -- name.
-writeLogFile :: Maybe TraceId -> Maybe TargetSpec -> [(String, LogLevel)] -> IO ()
+writeLogFile :: Maybe TraceId -> Maybe TargetSpec -> [(Text, LogLevel)] -> IO ()
 writeLogFile traceId target logLines =
   either warn pure =<< tryIOError do
     createDirectoryIfMissing True (takeDirectory path)
     exists <- doesPathExist path
     unless exists do
-      writeFile path ""
-    appendFile path (unlines (fst <$> logLines))
+      Text.writeFile path ""
+    Text.appendFile path (Text.unlines (fst <$> logLines))
   where
     path = targetIdDir </> addExtension logName' "log"
 
@@ -137,7 +141,7 @@ writeLogFile traceId target logLines =
       | length logName > 250 = take 220 logName ++ "_" ++ printf "%.16x" (hash logName)
       | otherwise = logName
 
-logFlushWith :: (Log -> [(String, LogLevel)] -> IO a) -> MVar Log -> IO a
+logFlushWith :: (Log -> [(Text, LogLevel)] -> IO a) -> MVar Log -> IO a
 logFlushWith use logVar =
   modifyMVar logVar \ log@Log {other, diagnostics} -> do
     let logLines = reverse (other ++ [(msg, LogInfo) | msg <- diagnostics])
@@ -145,14 +149,14 @@ logFlushWith use logVar =
     pure (log {diagnostics = [], other = []}, result)
 
 -- | Write the current session's log to a file, clear the fields in the 'MVar' and return the log lines.
-logFlush :: MVar Log -> IO [String]
+logFlush :: MVar Log -> IO [Text]
 logFlush =
   logFlushWith \ Log {traceId, target} logLines -> do
     writeLogFile traceId target logLines
     pure [msg | (msg, level) <- logLines, LogInfo == level]
 
 -- | Return the log lines that 'logFlush' would return, leaving the log and the log file untouched.
-logPeek :: MVar Log -> IO [String]
+logPeek :: MVar Log -> IO [Text]
 logPeek logVar = do
   Log {other, diagnostics} <- readMVar logVar
   pure [msg | (msg, LogInfo) <- reverse (other ++ [(msg, LogInfo) | msg <- diagnostics])]
@@ -160,7 +164,7 @@ logPeek logVar = do
 -- | Write the current session's log to stderr and clear the fields in the 'MVar'.
 logFlushDebug :: MVar Log -> IO ()
 logFlushDebug =
-  logFlushWith (const (traverse_ (dbg . fst)))
+  logFlushWith (const (traverse_ (dbgT . fst)))
 
 newLogger :: MVar Log -> Logger
 newLogger state =
@@ -174,10 +178,10 @@ newLogger state =
       Logger {
         setTarget = setLogTarget state,
         debug,
-        debugD = debug . showPprUnsafe,
+        debugD = debug . renderSDoc,
         info,
-        infoD = info . showPprUnsafe,
-        fatal = info . showPprUnsafe,
+        infoD = info . renderSDoc,
+        fatal = info . renderSDoc,
         ghcAction = logGhcAction state,
         flush = logFlush state,
         peek = logPeek state
@@ -185,6 +189,9 @@ newLogger state =
 
 dbg :: MonadIO m => String -> m ()
 dbg = liftIO . hPutStrLn stderr
+
+dbgT :: MonadIO m => Text -> m ()
+dbgT = liftIO . Text.hPutStrLn stderr
 
 dbgs :: Show a => MonadIO m => a -> m ()
 dbgs = dbg . show
@@ -210,17 +217,20 @@ logTimed ::
   MonadIO m =>
   MonadCatch m =>
   Logger ->
-  String ->
+  Text ->
   m a ->
   m a
 logTimed logger desc ma = do
   start <- liftIO getCurrentTime
   res <- onException ma do
-    liftIO $ logger.debug ("Timed computation failed: " ++ desc)
+    liftIO $ logger.debug ("Timed computation failed: " <> desc)
   liftIO do
     end <- getCurrentTime
-    logger.debug (desc ++ " | " ++ show (realToFrac @Pico @Milli (nominalDiffTimeToSeconds (diffUTCTime end start))))
+    logger.debug (desc <> " | " <> elapsed start end)
     pure res
+  where
+    elapsed start end =
+      Text.pack (show (realToFrac @Pico @Milli (nominalDiffTimeToSeconds (diffUTCTime end start))))
 
 -- | Like 'logTimed', but takes an 'SDoc'.
 logTimedD ::
@@ -231,4 +241,4 @@ logTimedD ::
   m a ->
   m a
 logTimedD logger =
-  logTimed logger . showPprUnsafe
+  logTimed logger . renderSDoc

@@ -2,6 +2,7 @@ module Internal.Compile.Phase where
 
 import Control.Exception (SomeException, displayException, finally, throwIO, try)
 import Data.Foldable (for_)
+import qualified Data.Text as Text
 import GHC (ModSummary (..))
 import GHC.Clock (getMonotonicTimeNSec)
 import GHC.Driver.Env (HscEnv (..))
@@ -56,7 +57,7 @@ withTaskEvents logger events spec act = do
   where
     end exitCode extra = do
       logged <- logger.peek
-      let stderr = unlines (logged ++ extra)
+      let stderr = Text.unpack (Text.unlines (logged ++ map Text.pack extra))
       for_ uiTarget \ target ->
         events.publish \ requestId ->
           CompileEnd {target, exitCode, stderr, requestId}

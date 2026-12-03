@@ -19,6 +19,7 @@ import Types.Settings (featureOn)
 
 #if __DEBUG__
 
+import Data.Text qualified as Text
 import Internal.State (dumpState)
 
 #endif
@@ -57,7 +58,7 @@ dumpState logger state exception =
     write "Home unit graph:"
     writeD =<< showHugShort hug
   where
-    write = logger.debug
+    write = logger.debug . Text.pack
     writeD = logger.debugD
 
 #else

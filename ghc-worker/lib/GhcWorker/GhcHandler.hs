@@ -8,6 +8,8 @@ import Control.Monad.IO.Class (liftIO)
 import Data.Coerce (coerce)
 import Data.Functor ((<&>))
 import Data.Int (Int32)
+import Data.Text (Text)
+import Data.Text qualified as Text
 import GHC (DynFlags (..), Ghc, ModIface, getSession)
 import GHC.Driver.DynFlags (GhcMode (..))
 import GHC.Driver.Monad (reflectGhc, reifyGhc)
@@ -28,7 +30,6 @@ import Types.BuckArgs (BuckArgs, IsInterpreted (..), Mode (..), parseBuckArgs, t
 import Types.Env (Env (..))
 import Types.Grpc (RequestArgs (..))
 import Types.Log (Logger (..), TraceId, newLog)
-import Types.Settings (Settings (..))
 import Types.State (WorkerState (..))
 import Types.Target (TargetSpec (..))
 
@@ -102,7 +103,7 @@ processResult ::
   Logger ->
   MVar WorkerState ->
   Either IOError (Int32, Maybe TargetSpec) ->
-  IO ([String], Int32)
+  IO ([Text], Int32)
 processResult logger stateVar result = do
   when (exitCode /= 0) do
     dumpState logger stateVar exception
@@ -129,7 +130,7 @@ ghcHandler state traceId =
       buckArgs <- either parseError pure (parseBuckArgs commandEnv argv)
       settings <- (.settings) <$> readMVar state
       args <- toGhcArgs buckArgs (Just settings)
-      log.debug (unlines (coerce argv))
+      log.debug (Text.pack (unlines (coerce argv)))
       let env = Env {log, state, args = args}
       dispatch events env buckArgs
     processResult log state result

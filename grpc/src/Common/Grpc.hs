@@ -6,6 +6,7 @@ import Control.Exception (SomeException (..), displayException, fromException, t
 import Control.Monad (when)
 import Data.Int (Int32)
 import Data.Map.Strict qualified as Map
+import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Network.GRPC.Client (Connection, Server (..), recvNextOutput, rpc, sendFinalInput, withConnection, withRPC)
@@ -33,7 +34,7 @@ newtype GrpcHandler =
     run ::
       CommandEnv ->
       RequestArgs ->
-      IO ([String], Int32)
+      IO ([Text], Int32)
   }
 
 commandEnv :: [Proto ExecuteCommand'EnvironmentEntry] -> CommandEnv
@@ -60,13 +61,13 @@ execute handler req = do
       Left e@(SomeException e') ->
         case fromException e of
           Just ExitSuccess -> exitSuccess
-          _ -> pure (["Uncaught exception: " ++ displayException e'], 1)
+          _ -> pure (["Uncaught exception: " <> Text.pack (displayException e')], 1)
   pure $
     defMessage
       & Fields.exitCode
       .~ exitCode
       & Fields.stderr
-      .~ Text.unlines (Text.pack <$> output)
+      .~ Text.unlines output
   where
     argv = Text.unpack . decodeUtf8Lenient <$> req.argv
 

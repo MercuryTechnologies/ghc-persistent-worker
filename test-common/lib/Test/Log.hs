@@ -3,15 +3,15 @@ module Test.Log where
 import Control.Monad (when)
 import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.Text (Text)
 import GHC (Severity (..))
 import GHC.Types.Error (MessageClass (..))
 import GHC.Utils.Logger (LogAction)
-import GHC.Utils.Outputable (showPprUnsafe)
-import Internal.Log (dbg, decorateDiagnostic, renderLogMessage)
+import Internal.Log (dbg, dbgT, decorateDiagnostic, renderLogMessage)
 import Prelude hiding (log)
 import Test.Data.TestLog (DiagnosticEntry (..), TestLog (..), emptyTestLog)
 import qualified Types.Log as Log
-import Types.Log (Logger (Logger))
+import Types.Log (Logger (Logger), renderSDoc)
 
 modifyLog :: IORef a -> (a -> a) -> IO ()
 modifyLog logVar f =
@@ -19,7 +19,7 @@ modifyLog logVar f =
 
 -- | Not removing data from the state since we will only use this for debugging and don't want it to influence any
 -- assertions.
-testLogFlush :: IORef TestLog -> IO [String]
+testLogFlush :: IORef TestLog -> IO [Text]
 testLogFlush logVar = do
   TestLog {..} <- readIORef logVar
   pure (reverse (messages ++ [d.rendered | d <- diagnostics] ++ fatal))
@@ -33,7 +33,7 @@ testGhcAction logRef flags msg_class srcSpan msg = case msg_class of
   MCInfo -> pure ()
   MCFatal ->
     modifyLog logRef \ TestLog {..} ->
-      TestLog {fatal = showPprUnsafe msg : fatal, ..}
+      TestLog {fatal = renderSDoc msg : fatal, ..}
   MCDiagnostic SevIgnore _ _ -> pure ()
   MCDiagnostic sev _rea code -> do
     rendered <- renderLogMessage flags <$> decorateDiagnostic flags msg_class srcSpan msg
@@ -45,10 +45,10 @@ testLogger logVar =
   Logger {
     setTarget = \ target -> modifyLog logVar \ log -> log {target = Just target},
     debug,
-    debugD = debug . showPprUnsafe,
+    debugD = debug . renderSDoc,
     info = debug,
-    infoD = debug . showPprUnsafe,
-    fatal = \ message -> modifyLog logVar \ log -> log {fatal = showPprUnsafe message : log.fatal},
+    infoD = debug . renderSDoc,
+    fatal = \ message -> modifyLog logVar \ log -> log {fatal = renderSDoc message : log.fatal},
     ghcAction = testGhcAction logVar,
     flush = testLogFlush logVar,
     peek = testLogFlush logVar
@@ -66,9 +66,9 @@ newTestLog = do
 dumpTestLog :: String -> Logger -> IO ()
 dumpTestLog desc logger = do
   dbg $ "Test log for " ++ desc ++ ":"
-  dbg ""
-  traverse_ dbg =<< logger.flush
-  dbg ""
+  dbgT ""
+  traverse_ dbgT =<< logger.flush
+  dbgT ""
 
 withTestLog ::
   Bool ->
