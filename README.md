@@ -118,3 +118,56 @@ For example, running `cabal build -funit-index` enables the unit-index feature.
 
   This allows the worker to hook into the bytecode loading procedure to lazily compile interface Core to bytecode when
   the module is requested for a splice or test execution.
+
+Runtime features
+================
+
+Alongside the Cabal flags, which decide what is compiled into the worker, `ghc-worker` has
+features that are turned on and off when it starts. The options may be repeated, and are
+applied in order to the defaults:
+
+```
+ghc-worker --serve SOCKET --enable instrument --disable incr-mod-graph --max-bytecode 500M
+```
+
+The features are `Feature` in `Types.FeatureFlags`, and the settings that hold them are
+`Settings` in `Types.Settings`.
+
+* `fixed-nodes-cache`, on by default
+
+  Restores a cached module as a fixed module graph node, instead of calling GHC's
+  `summariseFile` for it.
+
+* `flag-parser`, off by default
+
+  Parses a cached unit's GHC options with the worker's own parser, built on flatparse,
+  instead of GHC's `parseDynamicFlags`.
+
+* `concurrent-init-units`, on by default
+
+  Restores the units of a build from the cache concurrently: decoding each unit's build
+  plan, parsing its options and initializing its unit state.
+
+* `instrument`, off by default
+
+  Streams the worker's events to clients of its `Events` gRPC method, such as `ghc-ui`.
+  Without it, the stream ends at once. In a build with `GHC_DEBUG`, it also opens a ghc-debug
+  socket around each request.
+
+* `lazy-byte-code`, on by default when built with `-flinkables`
+
+  Keeps a restored module's Core in its interface, and compiles it to bytecode only when a
+  splice or a test needs it. Turning it on in a build without `-flinkables` is an error.
+
+* `incr-mod-graph`, on by default
+
+  Updates the worker's module graph incrementally when units are added, instead of
+  rebuilding it from all of its nodes.
+
+One setting is not a feature:
+
+* `--max-bytecode NUM[k|M|G]`, no limit by default
+
+  Limits the number of bytecode objects in the loader state. At the end of each compile job,
+  the least recently used of those loaded lazily are unloaded while there are more. It only
+  has an effect with `lazy-byte-code`.
