@@ -13,7 +13,7 @@ import Network.GRPC.Client (Connection, Server (..), recvNextOutput, rpc, sendFi
 import Network.GRPC.Client.StreamType.IO (nonStreaming, serverStreaming)
 import Network.GRPC.Common (NextElem (..), Proxy (..), def)
 import Network.GRPC.Common.NextElem (whileNext_)
-import Network.GRPC.Common.Protobuf (Proto, Protobuf, defMessage, (%~), (&), (.~))
+import Network.GRPC.Common.Protobuf (Proto, Protobuf, defMessage, (&), (.~))
 import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
 import Network.GRPC.Server.Run (InsecureConfig (..), ServerConfig (..), runServerWithHandlers)
 import Network.GRPC.Server.StreamType (Methods (..), fromMethods, mkNonStreaming, mkServerStreaming, simpleMethods)
@@ -67,7 +67,7 @@ execute handler req = do
       & Fields.exitCode
       .~ exitCode
       & Fields.stderr
-      .~ Text.unlines output
+      .~ Text.intercalate "\n" output
   where
     argv = Text.unpack . decodeUtf8Lenient <$> req.argv
 
@@ -129,11 +129,7 @@ forwardRequest ::
 forwardRequest connection req =
   withRPC connection def (Proxy @(Protobuf Worker "execute")) \ call -> do
     sendFinalInput call req
-    resp <- recvNextOutput call
-    pure $
-      resp
-        & Fields.stderr
-        %~ ("gRPC client error: " <>)
+    recvNextOutput call
 
 -- | Forward an @Api@ request to another gRPC server.
 forwardApi :: Connection -> ApiHandler
