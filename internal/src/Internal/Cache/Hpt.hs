@@ -3,7 +3,7 @@
 module Internal.Cache.Hpt where
 
 import Control.Concurrent (MVar, newEmptyMVar, putMVar, readMVar)
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, join, unless)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.State.Strict (StateT (..), execStateT, get, put)
 import Data.Foldable (for_, toList)
@@ -15,7 +15,6 @@ import Data.Map.Strict qualified as M (Map, insert, lookup)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Set qualified as Set (insert, member, singleton)
 import Data.Text qualified as Text
-import Data.Time (getCurrentTime)
 import Data.Traversable (for)
 import Data.Tuple (swap)
 import GHC (DynFlags, GhcException (..), IsBootInterface (..), ModIface, ModIface_ (..), ModLocation (..), Module, ModuleName, mkModule, mkModuleName, moduleName, moduleNameString)
@@ -28,7 +27,6 @@ import GHC.Driver.Session (dynHiSuf_, dynamicNow, hiDir, hiSuf_, targetProfile)
 import GHC.Iface.Binary (CheckHiWay (..), TraceBinIFace (QuietBinIFace), readBinIface)
 import GHC.Iface.Errors.Ppr (readInterfaceErrorDiagnostic)
 import GHC.Iface.Errors.Types (ReadInterfaceError (..))
-import GHC.Linker.Types (Linkable (..), LinkablePart (..))
 import GHC.Types.Avail (AvailInfo (..))
 import GHC.Types.Name (nameOccName)
 import GHC.Types.Name.Occurrence (mkOccEnv)
@@ -40,22 +38,23 @@ import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..), homeModInf
 import GHC.Unit.Home.PackageTable (HomePackageTable, addHomeModInfoToHpt, lookupHpt)
 import GHC.Unit.Module (moduleNameSlashes)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey (..))
-import GHC.Unit.Module.Location (addBootSuffix, pattern ModLocation)
+import GHC.Unit.Module.Location (addBootSuffix)
 import GHC.Unit.Module.ModDetails (ModDetails (..))
 import GHC.Unit.Module.ModIface (IfaceTopEnv (..), set_mi_top_env)
 import GHC.Unit.Module.WholeCoreBindings (WholeCoreBindings (..))
-import GHC.Utils.Misc (modificationTimeIfExists)
 import GHC.Utils.Outputable (ppr, ($+$))
 import GHC.Utils.Panic (throwGhcExceptionIO, tryMost)
 import Internal.Cache.Metadata (loadCachedHomeUnit, loadCachedDepUnits, readParseGHCArgs)
 import Internal.Compat.FixedNodes (pattern CompileNode, pattern FixedNode, deps)
 import Internal.Compat.GHC914 (edgeTarget, setExtraDecls)
+import Internal.Compat.Gbc (coreByteCode, interfaceLocation)
 import Internal.Log (logTimed)
 import Prelude hiding (log)
 import System.FilePath ((<.>), (</>))
 import System.OsPath.Extra (OsPath, fromOsPath, toOsPath)
 import Types.BuckArgs (IsInterpreted (Compiled, Interpreted), decodeJsonArg)
 import Types.CachedDeps (CachedDep (..), CachedDeps (..), CachedUnit (..), JsonFs (..))
+import Types.Compat.Gbc (HomeByteCode)
 import Types.FeatureFlags (Feature (..))
 import Types.Settings (Settings (..), featureOn)
 import Types.Log (Logger (..))
@@ -80,44 +79,6 @@ import GHC.Unit.Module.ModIface (mi_sc_extra_decls, mi_sc_foreign)
 
 #endif
 
-#if defined(MWB)
-
-import GHC.Driver.Main (compileWholeCoreBindings)
-
--- This is basically initWholeCoreBindings, but strict version and
--- does not add empty HMI to HPT.
-loadWholeCoreBindings ::
-  HscEnv ->
-  ModIface ->
-  ModDetails ->
-  Linkable ->
-  IO Linkable
-loadWholeCoreBindings hsc_env _iface details (Linkable utc_time this_mod uls) =
-  Linkable utc_time this_mod <$> mapM go uls
-  where
-    go = \case
-      CoreBindings wcb -> do
-        -- we only add byte code objects.
-        (bco, _fos) <- compileWholeCoreBindings hsc_env type_env wcb
-        pure (BCOs bco)
-      l -> pure l
-    type_env = md_types details
-
-#else
-
-import GHC.Driver.Main(initWholeCoreBindings)
-
-loadWholeCoreBindings ::
-  HscEnv ->
-  ModIface ->
-  ModDetails ->
-  Linkable ->
-  IO Linkable
-loadWholeCoreBindings = initWholeCoreBindings
-
-#endif
-
-
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
 
 coreBindings :: ModIface -> ModLocation -> Maybe WholeCoreBindings
@@ -134,16 +95,10 @@ coreBindings iface wcb_mod_location =
 
 #endif
 
-loadCachedByteCodeFrom :: HscEnv -> ModLocation -> ModIface -> ModDetails -> IO (Maybe Linkable)
+-- | Compile bytecode from the Core bindings in an interface, if it has any.
+loadCachedByteCodeFrom :: HscEnv -> ModLocation -> ModIface -> ModDetails -> IO (Maybe HomeByteCode)
 loadCachedByteCodeFrom hsc_env location iface details =
-  for (coreBindings iface location) \ wcb -> do
-    linkable <- bcoLinkable [CoreBindings wcb]
-    loadWholeCoreBindings hsc_env iface details linkable
-   where
-    bcoLinkable parts = do
-      if_time <- modificationTimeIfExists (ml_hi_file location)
-      time <- maybe getCurrentTime pure if_time
-      return $! Linkable time (mi_module iface) parts
+  join <$> traverse (coreByteCode hsc_env location iface details) (coreBindings iface location)
 
 -- | Re-read a module's interface from disk.
 --
@@ -155,23 +110,9 @@ reloadIfaceFromDisk hsc_env location =
 
 -- | Load bytecode from an interface.
 -- Used only for modules missing from the current target's HPT when restoring the Buck cache after restarting a build.
---
--- The missing fields in @ModLocation@ aren't vital for the bytecode's purpose, but it wouldn't hurt to add them
--- eventually.
--- For example, the source file is used to add debug info and find foreign export stubs.
-loadCachedByteCode :: HscEnv -> FilePath -> ModIface -> ModDetails -> IO (Maybe Linkable)
-loadCachedByteCode hsc_env ifaceFile iface details =
-  loadCachedByteCodeFrom hsc_env location iface details
-   where
-    location =
-      ModLocation {
-        ml_hs_file = Nothing,
-        ml_hi_file = ifaceFile,
-        ml_dyn_hi_file = ifaceFile,
-        ml_obj_file = error "loadCachedByteCode",
-        ml_dyn_obj_file = error "loadCachedByteCode",
-        ml_hie_file = error "loadCachedByteCode"
-      }
+loadCachedByteCode :: HscEnv -> FilePath -> ModIface -> ModDetails -> IO (Maybe HomeByteCode)
+loadCachedByteCode hsc_env ifaceFile =
+  loadCachedByteCodeFrom hsc_env (interfaceLocation ifaceFile)
 
 -- | module loading state
 data ModuleLoadState =

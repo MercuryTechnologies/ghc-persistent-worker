@@ -37,8 +37,7 @@ import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
 import Language.Haskell.Syntax.ImpExp (IsBootInterface (..))
-import Types.FeatureFlags (Feature (FeatureGbc))
-import Types.Settings (whenFeature)
+import Types.Compat.Gbc (HomeByteCode)
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
 
@@ -71,7 +70,7 @@ withFinder hsc_env hug f =
 -- Then, compile bytecode from Core as usual.
 -- If the in-memory interface has no Core, reload the interface from disk.
 -- If that still yields no Core, skip and return 'Nothing'.
--- Otherwise, add the bytecode 'Linkable' to the HPT in the state and return it.
+-- Otherwise, add the bytecode to the HPT in the state and return it.
 -- HPTs are stored in 'IORef's, so the bytecode will be available to other compile tasks immediately.
 --
 -- TODO possible race: when two splices are linked concurrently, and both enter @addLazyByteCode@ with @Nothing@, we'll
@@ -82,7 +81,7 @@ lazyLoadByteCode ::
   MVar WorkerState ->
   HscEnv ->
   HomeModInfo ->
-  IO (Maybe Linkable)
+  IO (Maybe HomeByteCode)
 lazyLoadByteCode logger stateVar hsc_env hmi = do
   logger.debugD ("Loading lazy bytecode for " <+> ppr module_)
   modifyMVar stateVar \ state -> do
