@@ -24,7 +24,6 @@ import GHC.Driver.Pipeline (TPhase (..), mkPipeEnv, runPipeline, use)
 import GHC.Driver.Pipeline.Monad (PipelineOutput (..))
 import GHC.Driver.Session (pgm_F)
 import GHC.Types.Error (unionManyMessages)
-import GHC.Types.SourceError (throwErrors)
 import GHC.Types.Unique.Map (UniqMap)
 import GHC.Unit (GenWithIsBoot (..), UnitState (..))
 import GHC.Unit.Env (UnitEnv (..))
@@ -46,7 +45,7 @@ import Internal.BuildPlan.Json (assembleFields, mergePackageDeps)
 import qualified Internal.Compat.FixedNodes as FixedNodes
 import Internal.Compat.FixedNodes (pattern CompileNode, pattern FixedNode, downsweepCompat)
 import Internal.Compat.GHC914 (edgeImportLevel, edgeTarget, mapMGM)
-import Internal.Error (eitherMessages)
+import Internal.Error (eitherMessages, throwErrorsWithContext)
 import Internal.ValidateNames (validateModuleNames)
 import System.FilePath (splitExtension)
 import System.OsPath.Extra (toOsPath)
@@ -417,7 +416,7 @@ buildPlanForTargets fields perModuleFlags staticUnits targets = do
   hsc_env <- getSession
   liftIO (validateModuleNames hsc_env graph)
   let msgs = unionManyMessages errs
-  unless (isEmptyMessages msgs) $ throwErrors (fmap GhcDriverMessage msgs)
+  unless (isEmptyMessages msgs) $ throwErrorsWithContext GhcDriverMessage msgs
   json <- buildPlanModules fields perModuleFlags staticUnits hsc_env graph
   pure BuildPlan {graph, json}
 

@@ -42,7 +42,7 @@ import Internal.Compile.Phase (withPhaseEvents, withTaskEvents)
 import Internal.Compile.TopEnv (withFullTopEnv)
 import Internal.Debug (pprModuleFull)
 import Internal.DynFlags (modifyGlobalFlags)
-import Internal.Error (eitherMessages, noteGhc)
+import Internal.Error (eitherMessagesIO, noteGhc)
 import Internal.Log (logTimedD)
 import Internal.State.ExtraLibs (initializePlugins, prepareLoader, withLibraryLoading)
 import System.OsPath.Extra (fromOsPath)
@@ -76,9 +76,9 @@ computeSummary ::
   FilePath ->
   IO ModSummary
 computeSummary logger hsc_env src = do
-    logTimedD logger ("Computing fresh ModSummary for" <+> text src) do
-      summResult <- summariseFile hsc_env (ue_unsafeHomeUnit (hsc_unit_env hsc_env)) mempty src Nothing Nothing
-      setHiLocation hsc_env <$> eitherMessages GhcDriverMessage summResult
+  logTimedD logger ("Computing fresh ModSummary for" <+> text src) do
+    summResult <- summariseFile hsc_env (ue_unsafeHomeUnit (hsc_unit_env hsc_env)) mempty src Nothing Nothing
+    setHiLocation hsc_env <$> eitherMessagesIO hsc_env GhcDriverMessage summResult
 
 -- | Read the per-module flags of fixed nodes from the persistent state, for the compile actions in this module.
 readFixedNodeFlags :: Env -> IO FixedNodeFlags

@@ -16,13 +16,12 @@ import Control.Monad (foldM, (>=>))
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.State.Strict (StateT (..), get, modify, modifyM)
 import Data.Aeson (eitherDecodeFileStrict')
-import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import Data.Coerce (coerce)
 import Data.Foldable (fold, traverse_)
-import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NonEmpty
+import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import Data.Set (Set)
@@ -33,12 +32,11 @@ import Data.Traversable (for)
 import Data.Tuple (swap)
 import qualified GHC as GHC
 import GHC (DynFlags (..), IsBootInterface (..), ModuleName)
+import GHC.Driver.Config.Finder (initFinderOpts)
 import GHC.Driver.Env (HscEnv (..), hscSetActiveUnitId)
-import GHC.Driver.Errors.Types (DriverMessages, GhcMessage (..))
+import GHC.Driver.Errors.Types (GhcMessage (..))
 import GHC.Driver.Make (ModNodeKeyWithUid (..), summariseFile)
 import GHC.Driver.Session (updatePlatformConstants)
-import GHC.Driver.Config.Finder (initFinderOpts)
-import GHC.Types.SourceError (throwErrors)
 import GHC.Types.SourceFile (HscSource (HsSrcFile))
 import GHC.Unit (GenWithIsBoot (..), HomeUnit, UnitDatabase, UnitId (..), UnitState)
 import GHC.Unit.Env (HomeUnitEnv (..), UnitEnv (..), updateHug)
@@ -47,13 +45,13 @@ import GHC.Unit.Home (GenHomeUnit (DefiniteHomeUnit))
 import GHC.Unit.Home.Graph (unitEnv_insert, unitEnv_keys)
 import GHC.Unit.Home.PackageTable (emptyHomePackageTable)
 import GHC.Unit.Module.Graph (ModuleGraphNode (..), ModuleNodeInfo (..), NodeKey (..), mnKey)
-import GHC.Utils.Outputable (comma, hcat, ppr, punctuate, quotes, text, (<+>))
+import GHC.Utils.Outputable (ppr, quotes, text, (<+>))
 import Internal.Compat.GHC914 (externalUnitNodes, levelledEdges, levelledExternalUnitEdges)
 import Internal.Compat.UnitIndex (initUnits)
 import Internal.DynFlags (buckLocation, parseFlags, setupPath)
 import Internal.DynFlags.Parse (parseDynFlags)
 import Internal.DynFlags.PkgDbPrepass (applyPackageDbFlags, splitPackageDbFlags)
-import Internal.Error (eitherMessages, unknownErrors)
+import Internal.Error (eitherMessagesIO)
 import Internal.Log (logDebugD, logTimed, logTimedD)
 import Internal.State (updateMakeState)
 import Internal.State.ExtraLibs (recordExtraLibs, stripLibraryInputs)
@@ -220,7 +218,7 @@ loadCachedModule
 
     createNodeLegacy src = do
       summResult <- summariseFile hsc_env (DefiniteHomeUnit unit Nothing) mempty (fromOsPath src) Nothing Nothing
-      summary <- eitherMessages GhcDriverMessage summResult
+      summary <- eitherMessagesIO hsc_env GhcDriverMessage summResult
 
       -- Apply per-module GHC flags.
       (dflags', _, _) <- GHC.parseDynamicFlags
@@ -245,18 +243,6 @@ loadCachedArgs path = do
     Right args -> modifyM (setupPath args.cachedBinPath)
     Left err -> liftIO $ throwIO (userError err)
 
--- | Ensure there are no positional args that are remaining and not parsed yet up to this point.
---   If exists, error with Left case.
-ensureNoPositionalArgs :: (DynFlags, [ByteString]) -> Either DriverMessages DynFlags
-ensureNoPositionalArgs = \case
-  (dflags, []) -> Right dflags
-  (dflags, args) -> Left (unknownErrors (Just "worker") dflags (argsError args))
-  where
-    argsError args =
-      text "Found positional args when restoring unit state from cache:"
-      <+>
-      hcat (punctuate comma (text . Text.unpack . decodeUtf8 <$> args))
-
 -- | Cached CLI args for a unit.
 --
 -- This function is separated so that we can parallelize CLI arg parsing part.
@@ -271,7 +257,7 @@ readParseGHCArgs parseFast hsc_env0 dflags0 args_file
     args <- BS.readFile (fromOsPath args_file)
     -- TODO: for correctness, we may need to ensure there are no positional args left
     -- by ensureNoPositionalArgs, but this needs to be adjusted with client implementation.
-    either (throwErrors . fmap GhcDriverMessage) pure (fst <$> parseDynFlags dflags0 args)
+    eitherMessagesIO hsc_env0 GhcDriverMessage (fst <$> parseDynFlags dflags0 args)
   | otherwise = do
     args <- BS.readFile (fromOsPath args_file)
     let lines' = BS8.lines args
