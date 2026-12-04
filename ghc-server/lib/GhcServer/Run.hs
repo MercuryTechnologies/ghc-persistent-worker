@@ -13,7 +13,7 @@ import GhcServer.Grpc (serverMethods)
 import GhcServer.Handler (serverContext)
 import GhcServer.Optparse (readPath)
 import GhcServer.Path (socketDirName, socketPath)
-import GhcWorker.Run (featureFlagsParser, logConfigParser, maxBytecodeParser)
+import GhcWorker.Run (logConfigParser, maxBytecodeParser, settingsParser)
 import Options.Applicative (
   Parser,
   ParserInfo,
@@ -47,7 +47,7 @@ import Types.Settings (Settings (..))
 -- | Parser for the runtime settings, using the same options as the worker.
 settingsConfigParser :: Parser Settings
 settingsConfigParser = do
-  settings <- featureFlagsParser
+  settings <- settingsParser
   maxBytecode <- maxBytecodeParser
   logConfig <- logConfigParser
   pure settings {lazyByteCodeCacheLimit = maxBytecode, logConfig}
