@@ -18,7 +18,7 @@ import System.FilePath (addExtension, takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
 import Text.Printf (printf)
-import Types.Log (Log (..), LogHandler (..), LogLevel (..), TraceId (..))
+import Types.Log (Log (..), LogConfig (..), LogHandler (..), LogLevel (..), TraceId (..))
 import Types.Target (TargetSpec (..), renderTargetSpec)
 
 -- | After the current request's target has been determined, the log state can be updated to generate more specific log
@@ -76,13 +76,13 @@ logDir =
 -- If the session fails before the target could be determined, this is 'Nothing', so we choose @unknown@ for the file
 -- name.
 writeLogFile :: Maybe TraceId -> Maybe TargetSpec -> [(Text, LogLevel)] -> IO ()
-writeLogFile traceId target logLines =
+writeLogFile traceId target logged =
   either warn pure =<< tryIOError do
     createDirectoryIfMissing True (takeDirectory path)
     exists <- doesPathExist path
     unless exists do
       Text.writeFile path ""
-    Text.appendFile path (Text.unlines (fst <$> logLines))
+    Text.appendFile path (Text.unlines (fst <$> logged))
   where
     path = targetIdDir </> addExtension logName' "log"
 
@@ -96,25 +96,35 @@ writeLogFile traceId target logLines =
       | length logName > 250 = take 220 logName ++ "_" ++ printf "%.16x" (hash logName)
       | otherwise = logName
 
+-- | The messages of a 'Log' in chronological order.
+logLines :: Log -> [(Text, LogLevel)]
+logLines Log {other, diagnostics} =
+  reverse (other ++ [(msg, LogInfo) | msg <- diagnostics])
+
 logFlushWith :: (Log -> [(Text, LogLevel)] -> IO a) -> MVar Log -> IO a
 logFlushWith use logVar =
-  modifyMVar logVar \ log@Log {other, diagnostics} -> do
-    let logLines = reverse (other ++ [(msg, LogInfo) | msg <- diagnostics])
-    result <- use log logLines
+  modifyMVar logVar \ log -> do
+    result <- use log (logLines log)
     pure (log {diagnostics = [], other = []}, result)
 
+-- | The messages that are returned to the client that sent a request.
+-- Only messages that are at least as severe as 'levelRequest' are included.
+requestLines :: LogConfig -> [(Text, LogLevel)] -> [Text]
+requestLines config logged =
+  [msg | (msg, level) <- logged, level >= config.levelRequest]
+
 -- | Write the current session's log to a file, clear the fields in the 'MVar' and return the log lines.
+-- Only messages that are at least as severe as 'levelFile' are written to the file.
 logFlush :: MVar Log -> IO [Text]
 logFlush =
-  logFlushWith \ Log {traceId, target} logLines -> do
-    writeLogFile traceId target logLines
-    pure [msg | (msg, level) <- logLines, LogInfo == level]
+  logFlushWith \ Log {traceId, target, config} logged -> do
+    writeLogFile traceId target (filter ((>= config.levelFile) . snd) logged)
+    pure (requestLines config logged)
 
 -- | Return the log lines that 'logFlush' would return, leaving the log and the log file untouched.
 logPeek :: MVar Log -> IO [Text]
-logPeek logVar = do
-  Log {other, diagnostics} <- readMVar logVar
-  pure [msg | (msg, LogInfo) <- reverse (other ++ [(msg, LogInfo) | msg <- diagnostics])]
+logPeek logVar =
+  (\ log -> requestLines log.config (logLines log)) <$> readMVar logVar
 
 logHandler :: MVar Log -> LogHandler
 logHandler state =

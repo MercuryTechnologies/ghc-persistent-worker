@@ -4,7 +4,7 @@ import Control.Concurrent (MVar)
 import Control.Exception (SomeException (..), displayException, try)
 import Data.Foldable (traverse_)
 import Internal.Log (dbgT)
-import Internal.Log.Logger (loggerForLog)
+import Internal.Log.Logger (loggerForLogAtLevel)
 import Internal.Metadata (proxyMetadata)
 import Internal.State (newState)
 import Prelude hiding (log)
@@ -15,15 +15,16 @@ import Types.Args (Args (..))
 import Types.BuckArgs (parseBuckArgs, toGhcArgs)
 import Types.Env (Env (..))
 import Types.Grpc (CommandEnv (..), RequestArgs (..))
-import Types.Log (Log, Logger (..), TraceId (..), newLog)
+import Types.Log (Log, LogConfig (..), Logger (..), TraceId (..), newConfiguredLog)
+import Types.Settings (Settings (..))
 
 envFromArgs :: [String] -> IO (Env, MVar Log)
 envFromArgs argv = do
   buckArgs <- either parseError pure (parseBuckArgs (CommandEnv []) (RequestArgs argv))
   args <- toGhcArgs buckArgs Nothing
   state <- newState args.settings
-  log <- newLog (TraceId . show <$> args.unit)
-  pure (Env {log = loggerForLog log, state, args}, log)
+  log <- newConfiguredLog args.settings.logConfig (TraceId . show <$> args.unit)
+  pure (Env {log = loggerForLogAtLevel args.settings.logConfig.level log, state, args}, log)
   where
     parseError msg =
       error ("ghc-proxy: Parsing Buck args failed: " ++ msg)

@@ -7,6 +7,7 @@ import Control.Applicative (many, optional, (<|>))
 import Control.Concurrent (MVar, newMVar)
 import Control.Concurrent.STM (newBroadcastTChanIO)
 import Data.Bifunctor (first)
+import Data.Maybe (fromMaybe)
 import Data.Text (pack, unpack)
 import GhcWorker.GhcHandler (ghcHandler)
 import GhcWorker.Grpc (ghcMethods)
@@ -30,11 +31,12 @@ import Options.Applicative (
   option,
   progDesc,
   strOption,
+  value,
   (<**>),
   )
 import System.OsPath.Extra (toOsPath)
 import Types.FeatureFlags (Feature (..), parseFeatureFlag)
-import Types.Log (TraceId (..))
+import Types.Log (LogConfig (..), LogLevel (..), TraceId (..), defaultLogLevel, parseLogLevel)
 import Types.Orchestration (ServerSocketPath (..), serverSocketFromPath)
 import Types.Settings (Settings (..), defaultSettings, featureOn, parseByteSize, setFeature)
 import Types.State (WorkerState (..))
@@ -77,12 +79,27 @@ maxBytecodeParser =
       )
     )
 
+-- | Parser for the log level flags.
+-- The specialized levels for the log file and the event stream default to the general level.
+logConfigParser :: Parser LogConfig
+logConfigParser = do
+  level <- levelOption "log-level" "Ignore log messages less severe than this" (value defaultLogLevel)
+  file <- optional (levelOption "log-level-file" "Level for the log file, defaults to --log-level" mempty)
+  events <- optional (levelOption "log-level-events" "Level for the event stream, defaults to --log-level" mempty)
+  request <- optional (levelOption "log-level-request" "Level for the messages returned to the client, defaults to info" mempty)
+  pure LogConfig {level, levelFile = fromMaybe level file, levelEvents = fromMaybe level events, levelRequest = fromMaybe LogInfo request}
+  where
+    levelOption name desc modifiers =
+      option (eitherReader parseLogLevel)
+        (long name <> metavar "fatal|info|debug" <> help desc <> modifiers)
+
 cliOptionsParser :: Parser CliOptions
 cliOptionsParser = do
   serve <- serverSocketFromPath . toOsPath <$> strOption (long "serve" <> metavar "SOCKET" <> help "Socket path for the GHC server")
   features0 <- featureFlagsParser
   maxBytecode <- maxBytecodeParser
-  pure CliOptions {serve, settings = features0 {lazyByteCodeCacheLimit = maxBytecode}}
+  logConfig <- logConfigParser
+  pure CliOptions {serve, settings = features0 {lazyByteCodeCacheLimit = maxBytecode, logConfig}}
 
 cliOptionsParserInfo :: ParserInfo CliOptions
 cliOptionsParserInfo =

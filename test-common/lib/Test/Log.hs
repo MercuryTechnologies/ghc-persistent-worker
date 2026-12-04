@@ -13,7 +13,7 @@ import Internal.Log.Logger (loggerForHandler, renderSDoc)
 import Prelude hiding (log)
 import Test.Data.TestLog (DiagnosticEntry (..), TestLog (..), emptyTestLog)
 import qualified Types.Log as Log
-import Types.Log (LogHandler (..), Logger)
+import Types.Log (LogHandler (..), LogLevel (..), Logger)
 
 modifyLog :: IORef a -> (a -> a) -> IO ()
 modifyLog logVar f =
@@ -45,7 +45,10 @@ testGhcAction logRef flags msg_class srcSpan msg = case msg_class of
 testLogHandler :: IORef TestLog -> LogHandler
 testLogHandler logVar =
   LogHandler {
-    logAtLevel = \ _ message -> modifyLog logVar \ TestLog {..} -> TestLog {messages = message : messages, ..},
+    logAtLevel = \ level message -> modifyLog logVar \ log@TestLog {messages, fatal} ->
+      if level == LogFatal
+      then log {fatal = message : fatal}
+      else log {messages = message : messages},
     setTarget = \ target -> modifyLog logVar \ log -> log {target = Just target},
     ghcAction = testGhcAction logVar,
     flush = testLogFlush logVar,
@@ -54,7 +57,7 @@ testLogHandler logVar =
 
 testLogger :: IORef TestLog -> Logger
 testLogger =
-  loggerForHandler . testLogHandler
+  loggerForHandler LogDebug . testLogHandler
 
 newTestLog :: IO (Logger, IORef TestLog)
 newTestLog = do

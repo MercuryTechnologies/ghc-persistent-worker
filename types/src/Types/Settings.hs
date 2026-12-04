@@ -10,6 +10,7 @@ import Data.Set (Set)
 import GHC.Generics (Generic)
 import Text.Read (readMaybe)
 import Types.FeatureFlags (Feature (..))
+import Types.Log (LogConfig, defaultLogConfig)
 
 data Settings =
   Settings {
@@ -19,7 +20,9 @@ data Settings =
     --
     -- When set and 'lazyByteCode' is enabled, the least recently used entries are unloaded at the end of each compile
     -- job once the tracked total exceeds this limit. 'Nothing' disables unloading entirely.
-    lazyByteCodeCacheLimit :: Maybe Int
+    lazyByteCodeCacheLimit :: Maybe Int,
+    -- | Log levels.
+    logConfig :: LogConfig
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary)
@@ -28,7 +31,8 @@ settingsWithFeatures :: Set Feature -> Settings
 settingsWithFeatures features =
   Settings {
     features,
-    lazyByteCodeCacheLimit = Nothing
+    lazyByteCodeCacheLimit = Nothing,
+    logConfig = defaultLogConfig
   }
 
 defaultSettings :: Settings

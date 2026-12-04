@@ -17,7 +17,7 @@ import GhcWorker.Debug (dumpState, withGhcDebug)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
-import Internal.Log.Logger (loggerForLog)
+import Internal.Log.Logger (loggerForLog, loggerForLogAtLevel)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
 import Prelude hiding (log)
@@ -27,7 +27,8 @@ import qualified Types.BuckArgs
 import Types.BuckArgs (BuckArgs, IsInterpreted (..), Mode (..), parseBuckArgs, toGhcArgs)
 import Types.Env (Env (..))
 import Types.Grpc (RequestArgs (..))
-import Types.Log (Logger (..), TraceId, newLog)
+import Types.Log (LogConfig (..), Logger (..), TraceId, newConfiguredLog)
+import Types.Settings (Settings (..))
 import Types.State (WorkerState (..))
 import Types.Target (TargetSpec (..))
 
@@ -118,15 +119,17 @@ ghcHandler ::
   InstrumentedHandler
 ghcHandler state traceId =
   InstrumentedHandler \ events -> GrpcHandler \ commandEnv argv -> do
-    log <- loggerForLog <$> newLog traceId
+    settings <- (.settings) <$> readMVar state
+    logVar <- newConfiguredLog settings.logConfig traceId
+    let fallbackLog = loggerForLog logVar
     result <- try do
       buckArgs <- either parseError pure (parseBuckArgs commandEnv argv)
-      settings <- (.settings) <$> readMVar state
       args <- toGhcArgs buckArgs (Just settings)
+      let log = loggerForLogAtLevel settings.logConfig.level logVar
       log.debug (Text.pack (unlines (coerce argv)))
       let env = Env {log, state, args = args}
       dispatch events env buckArgs
-    processResult log state result
+    processResult fallbackLog state result
   where
     parseError msg =
       throwIO (userError ("Parsing Buck args failed: " ++ msg))

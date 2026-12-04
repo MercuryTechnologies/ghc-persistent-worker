@@ -194,3 +194,21 @@ One setting is not a feature:
   Limits the number of bytecode objects in the loader state. At the end of each compile job,
   the least recently used of those loaded lazily are unloaded while there are more. It only
   has an effect with `lazy-byte-code`.
+
+Log levels
+----------
+
+The worker's log messages have one of three levels, `debug`, `info` and `fatal`, in order of
+severity. Four options choose, each with one of them, which messages go where. A message
+less severe than the level is left out.
+
+* `--log-level LEVEL`, `debug` by default: the messages the worker logs at all.
+* `--log-level-file LEVEL`, `--log-level`'s by default: those written to the request's log
+  file, under `/tmp/ghc-persistent-worker/log`.
+* `--log-level-events LEVEL`, `--log-level`'s by default: those published on the `Events`
+  stream, with `instrument` on.
+* `--log-level-request LEVEL`, `info` by default: those returned to Buck2 with the request's
+  result.
+
+So `--log-level info` keeps debug messages out of all four, and `--log-level-events info`
+keeps them off the event stream alone. The defaults log as the worker did before the options.
