@@ -3,6 +3,7 @@
 module Internal.Compile.Make where
 
 import Control.Concurrent.MVar (MVar, readMVar)
+import Data.Function ((&))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
@@ -37,9 +38,9 @@ import GHC.Utils.Panic (throwGhcExceptionIO)
 import GHC.Utils.TmpFs (TmpFs, cleanCurrentModuleTempFiles, keepCurrentModuleTempFiles)
 import Internal.Compat.GHC914 (hscModuleGraph)
 import Internal.Compile.Phase (withPhaseEvents, withTaskEvents)
+import Internal.Compile.TopEnv (withFullTopEnv)
 import Internal.Debug (pprModuleFull)
-import Internal.DynFlags (mkTargetAsInterpreted)
-import Internal.DynFlags (modifyGlobalFlags)
+import Internal.DynFlags (mkTargetAsInterpreted, modifyGlobalFlags)
 import Internal.Error (eitherMessages, noteGhc)
 import Internal.Log (logTimedD)
 import Internal.State.ExtraLibs (initializePlugins, prepareLoader, withLibraryLoading)
@@ -174,17 +175,22 @@ compileModuleWithDepsInHpt logger stateVar fixedNodeFlags events target =
     hsc_env <- getSession
     hmi <- liftIO $ withTaskEvents logger events target do
       summary <- ensureSummary logger fixedNodeFlags hsc_env target
-      hsc_env' <- withLibraryLoading stateVar case target of
-        TargetModuleInterp _ -> mkTargetAsInterpreted (ms_mod summary) hsc_env
-        _ -> hsc_env
+      hsc_env1 <- withLibraryLoading stateVar (withPhaseEvents events target hsc_env)
       -- The module's own flags may name a plugin.
-      prepareLoader stateVar hsc_env' summary.ms_hspp_opts
-      result <- compileOne (withPhaseEvents events target hsc_env') (forceRecomp summary) 1 100000 Nothing (HomeModLinkable Nothing Nothing)
-      cleanCurrentModuleTempFilesMaybe (hsc_logger hsc_env') (hsc_tmpfs hsc_env') summary.ms_hspp_opts
-      pure result
+      prepareLoader stateVar hsc_env1 summary.ms_hspp_opts
+      ensureTopEnv hsc_env1 \ hsc_env2 -> do
+        result <- compileOne hsc_env2 (forceRecomp summary) 1 100000 Nothing (HomeModLinkable Nothing Nothing)
+        cleanCurrentModuleTempFilesMaybe (hsc_logger hsc_env2) (hsc_tmpfs hsc_env2) summary.ms_hspp_opts
+        pure result
     liftIO $ hscInsertHPT hmi hsc_env
     pure (Just hmi.hm_iface)
   where
     -- This bypasses another recompilation check in 'compileOne'
     forceRecomp summary =
       summary {ms_hspp_opts = gopt_set summary.ms_hspp_opts Opt_ForceRecomp}
+
+    -- For 'TargetModuleInterp', install a static plugin that captures the module's real top-level environment during
+    -- typechecking, so it can be used to patch @mi_top_env@ on the resulting interface after compilation.
+    ensureTopEnv
+      | TargetModuleInterp _ <- target = withFullTopEnv
+      | otherwise = (&)
