@@ -76,7 +76,13 @@ moduleKey u i boot = ModNodeKeyWithUid (GWIB (mkModuleName ("M" <> show u <> "_"
 
 moduleNode :: ModNodeKeyWithUid -> [ModuleNodeEdge] -> ModuleGraphNode
 moduleNode key edges =
-  ModuleNode edges (ModuleNodeFixed key (ModLocation Nothing "M.hi" "M.dyn_hi" "M.o" "M.dyn_o" "M.hie"))
+  ModuleNode edges (ModuleNodeFixed key location)
+  where
+#if defined(GBC)
+    location = ModLocation Nothing "M.hi" "M.dyn_hi" "M.o" "M.dyn_o" "M.hie" "M.gbc"
+#else
+    location = ModLocation Nothing "M.hi" "M.dyn_hi" "M.o" "M.dyn_o" "M.hie"
+#endif
 
 genLevel :: Gen ImportLevel
 genLevel = Gen.element [NormalLevel, SpliceLevel, QuoteLevel]
