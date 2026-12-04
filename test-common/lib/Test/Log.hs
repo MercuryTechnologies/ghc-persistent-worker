@@ -7,11 +7,13 @@ import Data.Text (Text)
 import GHC (Severity (..))
 import GHC.Types.Error (MessageClass (..))
 import GHC.Utils.Logger (LogAction)
-import Internal.Log (dbg, dbgT, decorateDiagnostic, renderLogMessage)
+import Internal.Log (dbg, dbgT)
+import Internal.Log.Diagnostic (decorateDiagnostic, renderLogMessage)
+import Internal.Log.Logger (loggerForHandler, renderSDoc)
 import Prelude hiding (log)
 import Test.Data.TestLog (DiagnosticEntry (..), TestLog (..), emptyTestLog)
 import qualified Types.Log as Log
-import Types.Log (Logger (..), renderSDoc)
+import Types.Log (LogHandler (..), Logger)
 
 modifyLog :: IORef a -> (a -> a) -> IO ()
 modifyLog logVar f =
@@ -40,23 +42,19 @@ testGhcAction logRef flags msg_class srcSpan msg = case msg_class of
     modifyLog logRef \ TestLog {..} ->
       TestLog {diagnostics = DiagnosticEntry {code, severity = sev, rendered} : diagnostics, ..}
 
-testLogger :: IORef TestLog -> Logger
-testLogger logVar =
-  Logger {
+testLogHandler :: IORef TestLog -> LogHandler
+testLogHandler logVar =
+  LogHandler {
+    logAtLevel = \ _ message -> modifyLog logVar \ TestLog {..} -> TestLog {messages = message : messages, ..},
     setTarget = \ target -> modifyLog logVar \ log -> log {target = Just target},
-    debug,
-    debugD = debug . renderSDoc,
-    info = debug,
-    infoD = debug . renderSDoc,
-    fatal = \ message -> modifyLog logVar \ TestLog {..} -> TestLog {fatal = renderSDoc message : fatal, ..},
     ghcAction = testGhcAction logVar,
     flush = testLogFlush logVar,
     peek = testLogFlush logVar
   }
-  where
-    debug message = do
-      modifyLog logVar \ TestLog {..} ->
-        TestLog {messages = message : messages, ..}
+
+testLogger :: IORef TestLog -> Logger
+testLogger =
+  loggerForHandler . testLogHandler
 
 newTestLog :: IO (Logger, IORef TestLog)
 newTestLog = do

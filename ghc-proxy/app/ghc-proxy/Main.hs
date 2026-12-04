@@ -3,7 +3,8 @@ module Main where
 import Control.Concurrent (MVar)
 import Control.Exception (SomeException (..), displayException, try)
 import Data.Foldable (traverse_)
-import Internal.Log (dbgT, newLogger)
+import Internal.Log (dbgT)
+import Internal.Log.Logger (loggerForLog)
 import Internal.Metadata (proxyMetadata)
 import Internal.State (newState)
 import Prelude hiding (log)
@@ -22,7 +23,7 @@ envFromArgs argv = do
   args <- toGhcArgs buckArgs Nothing
   state <- newState args.settings
   log <- newLog (TraceId . show <$> args.unit)
-  pure (Env {log = newLogger log, state, args}, log)
+  pure (Env {log = loggerForLog log, state, args}, log)
   where
     parseError msg =
       error ("ghc-proxy: Parsing Buck args failed: " ++ msg)

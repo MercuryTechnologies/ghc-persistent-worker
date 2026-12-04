@@ -17,7 +17,7 @@ import GhcWorker.Debug (dumpState, withGhcDebug)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
-import Internal.Log (newLogger)
+import Internal.Log.Logger (loggerForLog)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
 import Prelude hiding (log)
@@ -118,7 +118,7 @@ ghcHandler ::
   InstrumentedHandler
 ghcHandler state traceId =
   InstrumentedHandler \ events -> GrpcHandler \ commandEnv argv -> do
-    log <- newLogger <$> newLog traceId
+    log <- loggerForLog <$> newLog traceId
     result <- try do
       buckArgs <- either parseError pure (parseBuckArgs commandEnv argv)
       settings <- (.settings) <$> readMVar state

@@ -103,6 +103,9 @@ library
                       Internal.Evaluation.Result
                       Internal.Json
                       Internal.Log
+                      Internal.Log.Diagnostic
+                      Internal.Log.Handler
+                      Internal.Log.Logger
                       Internal.Memory
                       Internal.Metadata
                       Internal.Metadata.Static

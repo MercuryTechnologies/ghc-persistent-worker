@@ -2,10 +2,9 @@ module Types.Log where
 
 import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.IO.Class (MonadIO, liftIO)
-import qualified Data.Text as Text
 import Data.Text (Text)
 import GHC.Utils.Logger (LogAction)
-import GHC.Utils.Outputable (SDoc, showPprUnsafe)
+import GHC.Utils.Outputable (SDoc)
 import Prelude hiding (log)
 import Types.Target (TargetSpec (..))
 
@@ -40,8 +39,19 @@ newLog ::
 newLog traceId =
   liftIO $ newMVar Log {diagnostics = [], other = [], traceId, target = Nothing}
 
--- | Log abstraction that allows using a different implementation in tests that also serves to provide a more convenient
--- interface with record syntax.
+-- | Log abstraction that allows using a different implementation in tests.
+-- The convenience interface is provided by 'Logger', which is created from a handler with 'loggerForHandler'.
+data LogHandler =
+  LogHandler {
+    logAtLevel :: LogLevel -> Text -> IO (),
+    setTarget :: TargetSpec -> IO (),
+    ghcAction :: LogAction,
+    flush :: IO [Text],
+    -- | The messages that 'flush' would return, without writing the log file or clearing the log.
+    peek :: IO [Text]
+  }
+
+-- | The convenient interface to a 'LogHandler' with record syntax.
 data Logger =
   Logger {
     setTarget :: TargetSpec -> IO (),
@@ -52,11 +62,5 @@ data Logger =
     fatal :: SDoc -> IO (),
     ghcAction :: LogAction,
     flush :: IO [Text],
-    -- | The messages that 'flush' would return, without writing the log file or clearing the log.
     peek :: IO [Text]
   }
-
--- | Render an 'SDoc' for the 'Logger' handlers.
-renderSDoc :: SDoc -> Text
-renderSDoc =
-  Text.pack . showPprUnsafe
