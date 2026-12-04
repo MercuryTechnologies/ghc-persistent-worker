@@ -39,6 +39,7 @@
           "process"
           "stm"
           "text"
+          "time"
         ];
       };
 

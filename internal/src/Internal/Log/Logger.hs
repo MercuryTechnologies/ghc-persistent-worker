@@ -10,7 +10,7 @@ import Types.Log (Log, LogHandler (..), LogLevel (..), Logger (..), defaultLogLe
 -- | Create a 'Logger' that ignores all messages less severe than the given level.
 -- This doesn't apply to the GHC action.
 loggerForHandler :: LogLevel -> LogHandler -> Logger
-loggerForHandler level LogHandler {logAtLevel, setTarget, ghcAction, flush, peek} =
+loggerForHandler level LogHandler {logAtLevel, setTarget, ghcMessage, flush, peek} =
   Logger {
     setTarget,
     debug,
@@ -18,7 +18,7 @@ loggerForHandler level LogHandler {logAtLevel, setTarget, ghcAction, flush, peek
     info,
     infoD = info . renderSDoc,
     fatal = fatal . renderSDoc,
-    ghcAction,
+    ghcMessage,
     flush,
     peek
   }

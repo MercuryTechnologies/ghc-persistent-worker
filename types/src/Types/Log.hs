@@ -4,8 +4,9 @@ import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Binary (Binary)
 import Data.Text (Text)
+import GHC (Severity)
 import GHC.Generics (Generic)
-import GHC.Utils.Logger (LogAction)
+import GHC.Types.Error (DiagnosticCode)
 import GHC.Utils.Outputable (SDoc)
 import Prelude hiding (log)
 import Types.Target (TargetSpec (..))
@@ -93,13 +94,21 @@ newConfiguredLog ::
 newConfiguredLog config traceId =
   liftIO $ newMVar Log {diagnostics = [], other = [], traceId, target = Nothing, config}
 
+data GhcLogMessage =
+  GhcLogMessage {
+    rendered :: Text,
+    diagnostic :: Maybe (Severity, Maybe DiagnosticCode),
+    level :: LogLevel
+  }
+  deriving stock (Eq, Show)
+
 -- | Log abstraction that allows using a different implementation in tests.
 -- The convenience interface is provided by 'Logger', which is created from a handler with 'loggerForHandler'.
 data LogHandler =
   LogHandler {
     logAtLevel :: LogLevel -> Text -> IO (),
     setTarget :: TargetSpec -> IO (),
-    ghcAction :: LogAction,
+    ghcMessage :: GhcLogMessage -> IO (),
     flush :: IO [Text],
     -- | The messages that 'flush' would return, without writing the log file or clearing the log.
     peek :: IO [Text]
@@ -114,7 +123,7 @@ data Logger =
     info :: Text -> IO (),
     infoD :: SDoc -> IO (),
     fatal :: SDoc -> IO (),
-    ghcAction :: LogAction,
+    ghcMessage :: GhcLogMessage -> IO (),
     flush :: IO [Text],
     peek :: IO [Text]
   }

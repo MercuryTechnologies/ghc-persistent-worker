@@ -4,6 +4,7 @@ module Types.Api where
 
 import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.=))
 import Data.Binary (Binary)
+import Data.Fixed (Pico)
 import Data.Map (Map)
 import Data.String (IsString)
 import qualified Data.Text as Text
@@ -226,6 +227,13 @@ data Event =
     target :: Target,
     durationMs :: Word,
     requestId :: RequestId
+  }
+  |
+  LogMessage {
+    category :: Text,
+    level :: Text,
+    message :: Text,
+    time :: Pico
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary)

@@ -4,16 +4,12 @@ import Control.Monad (when)
 import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Text (Text)
-import GHC (Severity (..))
-import GHC.Types.Error (MessageClass (..))
-import GHC.Utils.Logger (LogAction)
 import Internal.Log (dbg, dbgT)
-import Internal.Log.Diagnostic (decorateDiagnostic, renderLogMessage)
-import Internal.Log.Logger (loggerForHandler, renderSDoc)
+import Internal.Log.Logger (loggerForHandler)
 import Prelude hiding (log)
 import Test.Data.TestLog (DiagnosticEntry (..), TestLog (..), emptyTestLog)
 import qualified Types.Log as Log
-import Types.Log (LogHandler (..), LogLevel (..), Logger)
+import Types.Log (GhcLogMessage (..), LogHandler (..), LogLevel (..), Logger)
 
 modifyLog :: IORef a -> (a -> a) -> IO ()
 modifyLog logVar f =
@@ -27,20 +23,16 @@ testLogFlush logVar = do
   pure (reverse (messages ++ [d.rendered | d <- diagnostics] ++ fatal))
 
 -- | Only process messages we care about: diagnostics and fatal errors.
-testGhcAction :: IORef TestLog -> LogAction
-testGhcAction logRef flags msg_class srcSpan msg = case msg_class of
-  MCOutput -> pure ()
-  MCDump -> pure ()
-  MCInteractive -> pure ()
-  MCInfo -> pure ()
-  MCFatal ->
-    modifyLog logRef \ TestLog {..} ->
-      TestLog {fatal = renderSDoc msg : fatal, ..}
-  MCDiagnostic SevIgnore _ _ -> pure ()
-  MCDiagnostic sev _rea code -> do
-    rendered <- renderLogMessage flags <$> decorateDiagnostic flags msg_class srcSpan msg
-    modifyLog logRef \ TestLog {..} ->
-      TestLog {diagnostics = DiagnosticEntry {code, severity = sev, rendered} : diagnostics, ..}
+testGhcMessage :: IORef TestLog -> GhcLogMessage -> IO ()
+testGhcMessage logRef GhcLogMessage {rendered, diagnostic, level} =
+  case diagnostic of
+    Just (severity, code) ->
+      modifyLog logRef \ TestLog {..} ->
+        TestLog {diagnostics = DiagnosticEntry {code, severity, rendered} : diagnostics, ..}
+    Nothing | LogFatal <- level ->
+      modifyLog logRef \ TestLog {..} ->
+        TestLog {fatal = rendered : fatal, ..}
+    Nothing -> pure ()
 
 testLogHandler :: IORef TestLog -> LogHandler
 testLogHandler logVar =
@@ -50,7 +42,7 @@ testLogHandler logVar =
       then log {fatal = message : fatal}
       else log {messages = message : messages},
     setTarget = \ target -> modifyLog logVar \ log -> log {target = Just target},
-    ghcAction = testGhcAction logVar,
+    ghcMessage = testGhcMessage logVar,
     flush = testLogFlush logVar,
     peek = testLogFlush logVar
   }

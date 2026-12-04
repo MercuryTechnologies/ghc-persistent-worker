@@ -15,8 +15,10 @@ import GHC.Driver.DynFlags (getDynFlags)
 import GHC.Driver.Errors.Types (GhcMessage (GhcDriverMessage))
 import GHC.Driver.Monad qualified as GHC (logDiagnostics)
 import GHC.Types.Error (DiagnosticReason (..))
+import GHC.Utils.Logger (LogAction)
 import GHC.Utils.Outputable (Outputable, SDoc, showPprUnsafe)
 import Internal.Error (unknownMessages)
+import Internal.Log.Diagnostic (renderLogMessage)
 import Internal.Log.Handler (logFlushWith)
 import Internal.Log.Logger (renderSDoc)
 import Prelude hiding (log)
@@ -83,3 +85,7 @@ logTimedD ::
   m a
 logTimedD logger =
   logTimed logger . renderSDoc
+
+logHook :: Logger -> LogAction
+logHook logger flags msg_class srcSpan msg =
+  traverse_ logger.ghcMessage =<< renderLogMessage flags msg_class srcSpan msg

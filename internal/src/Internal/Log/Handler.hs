@@ -1,24 +1,20 @@
 module Internal.Log.Handler where
 
-import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, readMVar)
+import Control.Concurrent (MVar, readMVar)
+import Control.Concurrent.MVar (modifyMVar, modifyMVar_)
 import Control.Monad (unless)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Hashable (hash)
 import qualified Data.Text as Text
 import Data.Text (Text)
 import qualified Data.Text.IO as Text
-import GHC (Severity (SevIgnore))
-import GHC.Types.Error (MessageClass (..))
-import GHC.Utils.Logger (LogAction)
-import GHC.Utils.Outputable (blankLine, ($$))
-import Internal.Log.Diagnostic (decorateDiagnostic, renderLogMessage)
 import Prelude hiding (log)
 import System.Directory (createDirectoryIfMissing, doesPathExist)
 import System.FilePath (addExtension, takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
 import Text.Printf (printf)
-import Types.Log (Log (..), LogConfig (..), LogHandler (..), LogLevel (..), TraceId (..))
+import Types.Log (GhcLogMessage (..), Log (..), LogConfig (..), LogHandler (..), LogLevel (..), TraceId (..))
 import Types.Target (TargetSpec (..), renderTargetSpec)
 
 -- | After the current request's target has been determined, the log state can be updated to generate more specific log
@@ -42,28 +38,17 @@ logDiagnostics logVar msg =
 
 logOther ::
   MonadIO m =>
-  MVar Log ->
   LogLevel ->
+  MVar Log ->
   Text ->
   m ()
-logOther logVar level msg =
+logOther level logVar msg =
   liftIO $ mapLog logVar \ Log {other, ..} ->
     Log {other = (msg, level) : other, ..}
 
--- | This mostly resembles the native GHC action, but we write everything to the 'Log' state.
-logGhcAction :: MVar Log -> LogAction
-logGhcAction logVar flags msg_class srcSpan msg = case msg_class of
-  MCOutput -> other msg
-  MCDump -> other (msg $$ blankLine)
-  MCInteractive -> other msg
-  MCInfo -> diagnostic msg
-  MCFatal -> diagnostic msg
-  MCDiagnostic SevIgnore _ _ -> pure ()
-  MCDiagnostic _sev _rea _code -> diagnostic =<< decorateDiagnostic flags msg_class srcSpan msg
-  where
-    diagnostic = logDiagnostics logVar . renderLogMessage flags
-
-    other = logOther logVar LogInfo . renderLogMessage flags
+logGhcMessage :: MVar Log -> GhcLogMessage -> IO ()
+logGhcMessage logVar GhcLogMessage {..} =
+  maybe (logOther level) (const logDiagnostics) diagnostic logVar rendered
 
 logDir :: FilePath
 logDir =
@@ -129,9 +114,9 @@ logPeek logVar =
 logHandler :: MVar Log -> LogHandler
 logHandler state =
   LogHandler {
-    logAtLevel = logOther state,
+    logAtLevel = \ level -> logOther level state,
     setTarget = setLogTarget state,
-    ghcAction = logGhcAction state,
+    ghcMessage = logGhcMessage state,
     flush = logFlush state,
     peek = logPeek state
   }

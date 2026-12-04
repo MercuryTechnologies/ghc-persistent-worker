@@ -38,7 +38,7 @@ import Internal.Compat.GHC914 (hscSetModuleGraph)
 import Internal.DynFlags (buckLocation, initDynFlags, mkTargetAsInterpreted, parseFlags, setupPath, updateGlobalFlags)
 import Internal.Env (withDebugLog)
 import Internal.Error (handleExceptions)
-import Internal.Log (logDebugD)
+import Internal.Log (logDebugD, logHook)
 import Internal.State (withState)
 import Internal.State.ExtraLibs (initializePlugins)
 import Internal.State.Linkables (installLinkables)
@@ -110,7 +110,7 @@ initSession env@Env {args, state, log} = do
   session <- Session <$> newIORef hsc_env
   runGhc session do
     traverse_ (modifySession . setTempDir) args.tempDir
-    pushLogHookM (const log.ghcAction)
+    pushLogHookM (const (logHook log))
   pure session
 
 -- TODO Remove signal handler.

@@ -13,6 +13,7 @@ import CacheUnitsTest (test_cacheUnits)
 import DepFilesTest (test_depFiles)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
+import LogEventsTest (test_logEvents)
 import FlagParserTest (test_parseBuckArgs)
 import ImportsTest (test_imports)
 import InterfacePathTest (test_interfacePath)
@@ -64,6 +65,7 @@ testsGeneral =
   [
     test_parseBuckArgs,
     test_settings,
+    test_logEvents,
     test_depFiles,
     test_cacheUnits,
     test_imports,

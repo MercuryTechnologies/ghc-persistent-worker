@@ -104,6 +104,7 @@ library
                       Internal.Json
                       Internal.Log
                       Internal.Log.Diagnostic
+                      Internal.Log.Events
                       Internal.Log.Handler
                       Internal.Log.Logger
                       Internal.Memory
