@@ -38,7 +38,7 @@ import System.OsPath.Extra (toOsPath)
 import Types.FeatureFlags (Feature (..), parseFeatureFlag)
 import Types.Log (LogConfig (..), LogLevel (..), TraceId (..), defaultLogLevel, parseLogLevel)
 import Types.Orchestration (ServerSocketPath (..), serverSocketFromPath)
-import Types.Settings (Settings (..), defaultSettings, featureOn, parseByteSize, setFeature)
+import Types.Settings (Settings (..), defaultExecutorRts, defaultSettings, featureOn, parseByteSize, setFeature)
 import Types.State (WorkerState (..))
 
 -- | Global options for the worker, passed when the process is started, in contrast to request options stored in
@@ -93,13 +93,23 @@ logConfigParser = do
       option (eitherReader parseLogLevel)
         (long name <> metavar "fatal|info|debug" <> help desc <> modifiers)
 
+executorRtsParser :: Parser [String]
+executorRtsParser =
+  words <$> strOption (
+    long "executor-rts"
+    <> metavar "OPTS"
+    <> help "RTS options for executor processes, separated by spaces"
+    <> value (unwords defaultExecutorRts)
+  )
+
 cliOptionsParser :: Parser CliOptions
 cliOptionsParser = do
   serve <- serverSocketFromPath . toOsPath <$> strOption (long "serve" <> metavar "SOCKET" <> help "Socket path for the GHC server")
-  features0 <- featureFlagsParser
+  settings <- featureFlagsParser
   maxBytecode <- maxBytecodeParser
   logConfig <- logConfigParser
-  pure CliOptions {serve, settings = features0 {lazyByteCodeCacheLimit = maxBytecode, logConfig}}
+  executorRts <- executorRtsParser
+  pure CliOptions {serve, settings = settings {lazyByteCodeCacheLimit = maxBytecode, logConfig, executorRts}}
 
 cliOptionsParserInfo :: ParserInfo CliOptions
 cliOptionsParserInfo =
