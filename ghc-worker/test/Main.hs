@@ -11,6 +11,7 @@ import ByteCodeCacheTest (test_evictBySize, test_touchNoEviction)
 #endif
 import CacheUnitsTest (test_cacheUnits)
 import DepFilesTest (test_depFiles)
+import EventClientsTest (test_eventClients)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
 import LogEventsTest (test_logEvents)
@@ -66,6 +67,7 @@ testsGeneral =
     test_parseBuckArgs,
     test_settings,
     test_logEvents,
+    test_eventClients,
     test_depFiles,
     test_cacheUnits,
     test_imports,

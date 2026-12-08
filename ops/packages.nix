@@ -65,6 +65,7 @@
           "ghc-worker-test-common"
           "hedgehog"
           "process"
+          "stm"
           "tasty"
           "tasty-hedgehog"
           "tasty-hunit"

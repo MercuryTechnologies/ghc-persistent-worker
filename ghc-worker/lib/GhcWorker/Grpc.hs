@@ -2,7 +2,7 @@ module GhcWorker.Grpc where
 
 import BuckWorkerProto ()
 import Common.Grpc (GrpcHandler, execute, workerMethods)
-import Control.Concurrent.STM (TChan, atomically, dupTChan, readTChan)
+import Control.Concurrent.STM (atomically)
 import Control.Concurrent.MVar (MVar, modifyMVar_, readMVar)
 import Control.Monad (forever)
 import Data.Aeson (eitherDecodeStrict, encode)
@@ -11,6 +11,7 @@ import Data.ByteString (toStrict)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text (pack)
+import GhcWorker.EventClients (EventClients, nextEvent, withEventClient)
 import GHC.Stats (GCDetails (..), RTSStats (..), getRTSStats)
 import Network.GRPC.Common (NextElem (..))
 import Network.GRPC.Common.Protobuf (Proto, defMessage, (&), (.~))
@@ -37,25 +38,26 @@ mkStats _ = do
       , cpuNs = fromIntegral s.cpu_ns
       }
 
--- | Implementation of the streaming @Events@ method, forwarding the broadcast 'TChan' to each consumer.
+-- | Implementation of the streaming @Events@ method: each consumer is an 'EventClients' client
+-- with a bounded queue of its own, subscribed for as long as its stream lasts.
 events ::
   MVar WorkerState ->
-  Maybe (TChan Event) ->
+  Maybe EventClients ->
   (NextElem (Proto Encoded) -> IO ()) ->
   IO ()
 events _ Nothing callback = callback NoNextElem
-events stateVar (Just chan) callback = do
-  state <- readMVar stateVar
-  myChan <- atomically (dupTChan chan)
-  stats <- mkStats state
-  callback $ NextElem $
-    defMessage
-      & Fields.payload .~ toStrict (Binary.encode stats)
-  forever $ do
-    msg <- atomically (readTChan myChan)
-    callback $ NextElem $
-      defMessage
-        & Fields.payload .~ toStrict (Binary.encode msg)
+events stateVar (Just clients) callback =
+  withEventClient clients \ client -> do
+    state <- readMVar stateVar
+    stats <- mkStats state
+    send stats
+    forever do
+      send =<< atomically (nextEvent client)
+  where
+    send event =
+      callback $ NextElem $
+        defMessage
+          & Fields.payload .~ toStrict (Binary.encode event)
 
 triggerTask :: TaskTrigger -> IO (ApiResponse a)
 triggerTask = \case
@@ -102,7 +104,7 @@ api run req = do
 -- | Server methods for the @worker@ proto.
 ghcMethods ::
   MVar WorkerState ->
-  Maybe (TChan Event) ->
+  Maybe EventClients ->
   GrpcHandler ->
   Methods IO (ProtobufMethodsOf Worker)
 ghcMethods stateVar chan handler =

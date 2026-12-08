@@ -129,6 +129,7 @@ haskell_binary(
 
         "//haskell:directory",
         "//haskell:process",
+        "//haskell:stm",
     ],
     visibility = ["PUBLIC"],
     allow_worker = False,

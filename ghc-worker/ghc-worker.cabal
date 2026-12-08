@@ -62,6 +62,7 @@ library
   exposed-modules:
     GhcWorker.CompileResult
     GhcWorker.Debug
+    GhcWorker.EventClients
     GhcWorker.GhcHandler
     GhcWorker.Grpc
     GhcWorker.Instrumentation
@@ -124,6 +125,7 @@ test-suite ghc-worker-test
     ByteCodeCacheTest,
     CacheUnitsTest,
     DepFilesTest,
+    EventClientsTest,
     ExtUnitResumeTest,
     LevelResumeTest,
     LogEventsTest,
@@ -155,6 +157,7 @@ test-suite ghc-worker-test
     ghc-worker-test-common,
     hedgehog >= 1.5,
     process,
+    stm,
     tasty >= 1.5.4,
     tasty-hedgehog,
     tasty-hunit,
