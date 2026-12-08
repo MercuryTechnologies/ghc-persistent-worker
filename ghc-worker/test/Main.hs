@@ -11,6 +11,7 @@ import ByteCodeCacheTest (test_evictBySize, test_touchNoEviction)
 #endif
 import CacheUnitsTest (test_cacheUnits)
 import DepFilesTest (test_depFiles)
+import ErrorSpansTest (test_errorSpans)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
 import FlagParserTest (test_parseBuckArgs)
@@ -68,6 +69,7 @@ testsGeneral =
     test_interfacePath,
     test_moduleGraphIncr,
     test_sortScheduleOrder,
+    test_errorSpans,
     test_projectBuild,
     test_buildTh,
     test_extUnitResume,

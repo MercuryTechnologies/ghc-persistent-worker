@@ -32,7 +32,7 @@ import Data.Traversable (for)
 import Data.Tuple (swap)
 import GHC (DynFlags (..), IsBootInterface (..), ModuleName)
 import qualified GHC as GHC
-import GHC.Driver.Env (HscEnv (..), hscSetActiveUnitId)
+import GHC.Driver.Env (HscEnv (..), hscSetActiveUnitId, hscUpdateLoggerFlags)
 import GHC.Driver.Errors.Types (DriverMessages, GhcMessage (..))
 import GHC.Driver.Make (ModNodeKeyWithUid (..), summariseFile)
 import GHC.Driver.Session (updatePlatformConstants)
@@ -307,7 +307,7 @@ loadCachedHomeUnit logger useFixedNodes useIncrModGraph hsc_env0 unit (cachedUni
     traverse_ loadCachedArgs cachedUnit.unit_buck_args
     hsc_env2 <- liftIO do
       (hsc_env1, _) <- addHomeUnitTo hsc_env0 (stripLibraryInputs dflags)
-      pure (hscSetActiveUnitId unit hsc_env1)
+      pure (hscUpdateLoggerFlags (hscSetActiveUnitId unit hsc_env1))
 
     modify (updateMakeState (recordExtraLibs unit dflags . insertUnitEnv hsc_env2))
     results <- liftIO $ loadCachedModules useFixedNodes hsc_env2 unit cachedUnit
@@ -336,7 +336,7 @@ insertPreparedUnit logger features hsc_env pu = do
       insertHomeUnit pu.unitId (stripLibraryInputs pu.dflags) pu.dbs pu.unitState pu.homeUnit
         hsc_env.hsc_unit_env
     let hsc_env1 = hsc_env {hsc_unit_env = unit_env}
-    pure (hscSetActiveUnitId pu.unitId hsc_env1)
+    pure (hscUpdateLoggerFlags (hscSetActiveUnitId pu.unitId hsc_env1))
 
   modify (updateMakeState (recordExtraLibs pu.unitId pu.dflags . insertUnitEnv hsc_env2))
   results <- liftIO $ traverse (uncurry (loadCachedModule features.fixedNodesCache hsc_env2 pu.unitId)) pu.moduleEntries
