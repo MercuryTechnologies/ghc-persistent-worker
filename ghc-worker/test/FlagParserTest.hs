@@ -175,6 +175,7 @@ argsSuccess =
     "-fwarn-tabs",
     "-fdefer-diagnostics",
     "-fdiagnostics-color=always",
+    "-ferror-spans",
     "-fno-defer-type-errors",
     "-fobject-determinism",
     "Mod1.hs",

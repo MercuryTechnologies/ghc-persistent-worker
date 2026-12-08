@@ -24,7 +24,7 @@ import GHC (
   setSessionDynFlags,
   withSignalHandlers,
   )
-import GHC.Driver.Env (HscEnv (..), hscSetActiveUnitId)
+import GHC.Driver.Env (HscEnv (..), hscSetActiveUnitId, hscUpdateLoggerFlags)
 import GHC.Driver.Main (initHscEnv)
 import GHC.Driver.Monad (Session (Session), modifySession, unGhc)
 import GHC.Types.SrcLoc (Located)
@@ -243,7 +243,10 @@ withGhcMakeModule interp target =
 
     setSessionModuleGraph (state, hsc_env) = pure (state, hscSetModuleGraph state.make.moduleGraphState.moduleGraph hsc_env)
 
-    setActiveUnit (state, hsc_env) = pure (state, hscSetActiveUnitId (moduleUnitId target.module_) hsc_env)
+    setActiveUnit (state, hsc_env) =
+      pure (state, hscUpdateLoggerFlags (hscSetActiveUnitId uid hsc_env))
+      where
+        uid = moduleUnitId target.module_
 
     -- When the dependency closure is not provided with --dep-modules, compute it from the module graph.
     restoreCachedModules env (state, hsc_env) =

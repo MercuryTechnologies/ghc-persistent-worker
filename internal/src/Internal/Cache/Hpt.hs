@@ -20,7 +20,13 @@ import Data.Tuple (swap)
 import GHC (DynFlags, GhcException (..), IsBootInterface (..), ModIface, ModIface_ (..), ModLocation (..), Module, ModuleName, mkModule, mkModuleName, moduleName, moduleNameString)
 import GHC.Data.Bag (emptyBag)
 import GHC.Data.Maybe (MaybeErr (..))
-import GHC.Driver.Env (HscEnv (..), hscActiveUnitId, hscSetActiveUnitId, hsc_HPT)
+import GHC.Driver.Env (
+  HscEnv (..),
+  hscActiveUnitId,
+  hscSetActiveUnitId,
+  hscUpdateLoggerFlags,
+  hsc_HPT,
+  )
 import GHC.Driver.Main (initModDetails)
 import GHC.Driver.Make (ModNodeKeyWithUid (..))
 import GHC.Driver.Session (dynHiSuf_, dynamicNow, hiDir, hiSuf_, targetProfile)
@@ -389,14 +395,15 @@ loadCachedDeps ::
 loadCachedDeps log features interp (state0, hsc_env0) (CachedDeps deps) =
   logTimed log "Loading cached deps" do
     (state1, hsc_env1) <- foldM loadDepUnit (state0, hsc_env0) byUnit
-    pure (state1, hscSetActiveUnitId (hscActiveUnitId hsc_env0) hsc_env1)
+    let origUid = hscActiveUnitId hsc_env0
+    pure (state1, hscUpdateLoggerFlags (hscSetActiveUnitId origUid hsc_env1))
   where
     -- If the unit isn't present in the unit env, it wasn't built by a worker, since it would have been loaded in the
     -- metadata restoration step.
     loadDepUnit (state, hsc_env) mods@(CachedDep {package = JsonFs uid} :| _) =
       if hasUnit uid hsc_env
       then do
-        let hsc_env' = hscSetActiveUnitId uid hsc_env
+        let hsc_env' = hscUpdateLoggerFlags (hscSetActiveUnitId uid hsc_env)
         (,hsc_env') <$> loadActiveUnit hsc_env' state (toList mods)
       else pure (state, hsc_env)
 
