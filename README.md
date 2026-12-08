@@ -71,6 +71,9 @@ Buck2 runs the worker as two kinds of processes.
 * **ghc-worker** runs GHC's metadata and compile steps for the requests it receives,
   in one GHC session that it keeps for the whole build.
 
+The worker's gRPC API, for Buck2 and for clients such as ghc-ui, is in
+[docs/grpc-api.md](docs/grpc-api.md).
+
 ### What a worker shares
 
 buck2-haskell derives `--worker-target-id` from the link style alone (plus `-prof` when
