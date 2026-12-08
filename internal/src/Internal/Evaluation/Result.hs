@@ -14,6 +14,7 @@ import GHC.Types.SourceError (handleSourceError)
 import GHCi.Message (EvalResult (..), EvalStatus_ (..), fromSerializableException)
 import GHCi.RemoteTypes (ForeignHValue, HValueRef)
 import Text.Read (readMaybe)
+import Types.Evaluation.Gbc (MainType (..))
 import Unsafe.Coerce (unsafeCoerce)
 
 -- | How an execution result of @IO (Int, Int)@ is interpreted.
@@ -84,6 +85,22 @@ classifyExpression expression = do
       handleSourceError (const (pure False)) do
         _ <- exprType TM_Inst ("Prelude.fmap Prelude.show (" ++ expression ++ ")")
         pure True
+
+-- | Decide how an executor runs a binding of the given type.
+-- @IO String@ returns its result as text and other @IO@ actions run for their effects.
+-- Everything else is rejected, including results that would require 'Show'.
+mainType :: Type -> Either Text MainType
+mainType ty =
+  case tcSplitIOType_maybe ty of
+    Nothing -> Left "the evaluation target is not an IO action"
+    Just _ ->
+      case classifyResult False ty of
+        ResultIgnore -> Right MainIO
+        ResultString -> Right MainString
+        ResultShowable -> cannotShow
+        ResultCounts -> cannotShow
+  where
+    cannotShow = Left "the evaluation target's result is shown with its Show instance"
 
 -- | How an expression is run and its result handled, determined once from the 'ResultSort'.
 data ResultAdapter =
