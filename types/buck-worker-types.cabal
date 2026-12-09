@@ -52,8 +52,6 @@ library
     Types.Evaluation.Report
     Types.Executor.Protocol
     Types.Executor.Transport
-    Types.Executors.Process
-    Types.Executors.State
     Types.FeatureFlags
     Types.Imports
     Types.JsonFs
@@ -69,7 +67,6 @@ library
     System.OsPath.Extra
   build-depends:
     aeson,
-    async,
     base ==4.*,
     binary,
     bytestring,
@@ -81,8 +78,7 @@ library
     ghc-paths,
     os-string,
     split,
-    text,
-    typed-process
+    text
 
   if (flag(mwb))
       cpp-options: -DMWB -DUNIT_INDEX -DLINKABLES

@@ -19,7 +19,7 @@ import System.OsPath.Extra (toOsPath)
 import Types.Settings (Settings (..))
 import Types.Log (Logger (..))
 import Types.State (BinPath (..), WorkerState (..))
-import Types.Executors.State (ExecutorsState, newExecutorsState)
+import Internal.Executors.State (ExecutorsState, newExecutorsState)
 import Types.State.Make (MakeState (..), emptyEModuleGraph, emptyLibLoadState)
 
 newState :: Settings -> IO (MVar WorkerState)

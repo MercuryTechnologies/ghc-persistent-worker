@@ -109,6 +109,7 @@ library
                       Internal.Executors.Process
                       Internal.Executors.Env
                       Internal.Executors.Lifecycle
+                      Internal.Executors.State
                       Internal.Json
                       Internal.Log
                       Internal.Log.Diagnostic

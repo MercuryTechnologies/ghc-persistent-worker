@@ -6,7 +6,7 @@ import Control.Lens (Lens', at, (^.))
 import Data.Generics.Labels ()
 import Types.Api (Event, ExecutorId (..))
 import Types.Executor.Transport (ExecutorTransport)
-import Types.Executors.State (ExecutorState (..), ExecutorsState)
+import Internal.Executors.State (ExecutorState (..), ExecutorsState)
 import Types.Log (Logger)
 import Types.State (WorkerState (..))
 

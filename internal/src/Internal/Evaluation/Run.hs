@@ -33,7 +33,7 @@ import Types.Executor.Protocol (
   displayExecutorsError,
   )
 import Types.Executor.Transport (ExecutorTransport)
-import Types.Executors.State (ExecutorsState)
+import Internal.Executors.State (ExecutorsState)
 import Types.Log (Logger (..))
 import Types.Target (TargetSpec (..))
 

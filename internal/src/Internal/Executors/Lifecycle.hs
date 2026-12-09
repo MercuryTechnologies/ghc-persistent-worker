@@ -18,8 +18,13 @@ import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
 import Types.Executor.Protocol (EvaluationResult, ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Types.Executors.Process (ExecutorProcess (..), ExecutorProcessError, displayExecutorProcessError)
-import Types.Executors.State (ExecutorState (..), ExecutorsState (..))
+import Internal.Executors.State (
+  ExecutorProcess (..),
+  ExecutorProcessError,
+  ExecutorState (..),
+  ExecutorsState (..),
+  displayExecutorProcessError,
+  )
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
