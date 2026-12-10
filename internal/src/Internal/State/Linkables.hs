@@ -9,7 +9,6 @@ import Types.State (WorkerState)
 
 #if defined(LINKABLES)
 
-import Control.Concurrent (modifyMVar, modifyMVar_)
 import Data.Foldable (traverse_)
 import GHC (Module)
 import GHC.Driver.Config.Finder (initFinderOpts)
@@ -33,6 +32,7 @@ import GHC.Unit.Module.ModIface (mi_module)
 import GHC.Unit.Types (toUnitId)
 import GHC.Utils.Outputable (parens, ppr, (<+>))
 import Internal.Cache.Bytecode (touchBcoCache)
+import Internal.Diagnostics (modifyMVarTraced, modifyMVarTraced_)
 import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
@@ -83,7 +83,7 @@ lazyLoadByteCode ::
   IO (Maybe Linkable)
 lazyLoadByteCode logger stateVar hsc_env hmi = do
   logger.debugD ("Loading lazy bytecode for " <+> ppr module_)
-  modifyMVar stateVar \ state -> do
+  modifyMVarTraced "lazyLoadByteCode" stateVar \ state -> do
     location <- findLocation state.make.hug
     bytecode <- maybe (reloadBytecode location) (pure . Just) =<< loadBytecode location (hm_iface hmi)
     maybe (pure (state, Nothing)) (insertBytecode state) bytecode
@@ -169,7 +169,7 @@ linkablesSelect ::
   IO LinkDeps
 linkablesSelect stateVar opts interp srcSpan resolved = do
   deps <- selectLinkDeps opts interp srcSpan resolved
-  modifyMVar_ stateVar \ state ->
+  modifyMVarTraced_ "linkablesSelect" stateVar \ state ->
     pure state {make = touchBcoCache deps.ldAllLinkables state.make}
   pure deps
 

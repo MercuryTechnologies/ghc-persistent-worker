@@ -31,6 +31,7 @@
           "deepseq"
           "directory"
           "file-io"
+          "filepath"
           "ghc"
           "ghc-debug-stub"
           "grapesy"
@@ -40,6 +41,7 @@
           "stm"
           "text"
           "time"
+          "unix"
         ];
       };
 
@@ -47,11 +49,19 @@
         source-dirs = "app/ghc-worker";
       };
 
+      executables.ghc-worker-replay = {
+        source-dirs = "app/ghc-worker-replay";
+        dependencies = ["optparse-applicative"];
+      };
+
       tests.ghc-worker-test = {
         enable = true;
         dependencies = [
           "aeson"
+          "async"
+          "buck-worker-grpc"
           "buck-worker-internal"
+          "buck-worker-proto"
           "buck-worker-types"
           "bytestring"
           "containers"
@@ -63,6 +73,7 @@
           "ghc-boot"
           "ghc-paths"
           "ghc-worker-test-common"
+          "grapesy"
           "hedgehog"
           "process"
           "stm"
@@ -70,6 +81,7 @@
           "tasty-hedgehog"
           "tasty-hunit"
           "text"
+          "unix"
         ];
         source-dirs = "test";
         component = {
@@ -199,6 +211,7 @@
           "text"
           "time"
           "transformers"
+          "unix"
         ];
         source-dirs = "src";
         ghc-options = ["-O2"];

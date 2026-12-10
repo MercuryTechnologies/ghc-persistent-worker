@@ -3,14 +3,16 @@
 module Internal.State where
 
 import Control.Concurrent (readMVar)
-import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar)
+import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
 import Control.Monad.Catch (MonadMask)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Map.Strict qualified as M
+import Data.Text (Text)
 import GHC (Ghc, HscEnv)
 import GHC.Driver.Monad (modifySessionM, withSession)
 import GHC.Unit.Home.Graph (unitEnv_new)
 import Internal.Cache.Bytecode (evictBcoCache)
+import Internal.Diagnostics (modifyMVarTraced, modifyMVarTraced_)
 import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
@@ -64,6 +66,14 @@ modifyMakeState var f =
     (make, a) <- f state.make
     pure (state {make}, a)
 
+-- | 'modifyMakeState' with the lock tracing of 'modifyMVarTraced', for a site that runs GHC or
+-- linker code while it holds the lock.
+modifyMakeStateTraced :: Text -> MVar WorkerState -> (MakeState -> IO (MakeState, a)) -> IO a
+modifyMakeStateTraced site var f =
+  modifyMVarTraced site var \ state -> do
+    (make, a) <- f state.make
+    pure (state {make}, a)
+
 -- | Update the 'MakeState' field in the 'WorkerState'.
 updateMakeState :: (MakeState -> MakeState) -> WorkerState -> WorkerState
 updateMakeState f state = state {make = f state.make}
@@ -86,12 +96,12 @@ withState logger stateVar setup prog = do
   prog <* withSession store
   where
     restore hsc_env =
-      liftIO $ modifyMVar stateVar \ state -> do
+      liftIO $ modifyMVarTraced "withState.restore" stateVar \ state -> do
         let (make, hsc_env1) = Make.loadStateCompile hsc_env state.make
         setup (state {make}, hsc_env1)
 
     store hsc_env =
-      liftIO $ modifyMVar_ stateVar \ state -> do
+      liftIO $ modifyMVarTraced_ "withState.store" stateVar \ state -> do
         make0 <- Make.storeState logger hsc_env state.make
         make1 <- maybe (pure make0) (\ limit -> evictBcoCache hsc_env limit make0) state.settings.lazyByteCodeCacheLimit
         pure state {make = make1}

@@ -2,7 +2,7 @@
 
 module Internal.Session where
 
-import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_)
+import Control.Concurrent.MVar (MVar, modifyMVar_)
 import Control.Exception (finally)
 import Control.Monad (foldM, unless)
 import Control.Monad.IO.Class (liftIO)
@@ -35,6 +35,7 @@ import GHC.Utils.Panic (panic, pprPanic)
 import GHC.Utils.TmpFs (TempDir (..), cleanTempDirs, cleanTempFiles, initTmpFs)
 import Internal.Cache.Hpt (depsFromModuleGraph, loadCachedDeps, loadHomeUnit)
 import Internal.Compat.GHC914 (hscSetModuleGraph)
+import Internal.Diagnostics (modifyMVarTraced, restoreSigQuitHandler)
 import Internal.DynFlags (buckLocation, initDynFlags, mkTargetAsInterpreted, parseFlags, setupPath, updateGlobalFlags)
 import Internal.Env (withDebugLog)
 import Internal.Error (handleExceptions)
@@ -88,7 +89,7 @@ withGhcInSession prog =
 -- Create a new @TmpFs@ to avoid keeping old entries around after Buck deletes the directories.
 ensureSession :: Env -> IO HscEnv
 ensureSession env =
-  modifyMVar env.state \ state -> do
+  modifyMVarTraced "ensureSession" env.state \ state -> do
     newEnv <- maybe new prepReused state.baseSession
     pure (state {baseSession = Just newEnv}, newEnv)
   where
@@ -121,6 +122,7 @@ runWithSession ::
   IO (Maybe a)
 runWithSession Env {..} session prog =
   runGhc session $ withSignalHandlers do
+    liftIO restoreSigQuitHandler
     handleExceptions log Nothing prog
 
 cleanupSession :: Session -> IO ()

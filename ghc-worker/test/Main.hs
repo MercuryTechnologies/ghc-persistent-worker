@@ -11,7 +11,10 @@ import ByteCodeCacheTest (test_evictBySize, test_touchNoEviction)
 #endif
 import CacheUnitsTest (test_cacheUnits)
 import DepFilesTest (test_depFiles)
+import DiagnosticsTest (test_diagnostics, testWorkerVariable)
 import EventClientsTest (test_eventClients)
+import GhcWorker.Run (workerMain)
+import System.Environment (lookupEnv)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
 import LogEventsTest (test_logEvents)
@@ -78,7 +81,8 @@ testsGeneral =
     test_buildTh,
     test_extUnitResume,
     test_levelResume,
-    test_extraLibs
+    test_extraLibs,
+    test_diagnostics
   ]
   <>
   byteCodeCacheTests
@@ -99,7 +103,10 @@ tests =
     afterResources = after AllFinish "resources"
 
 main :: IO ()
-main = do
-  hSetEncoding stdout utf8
-  hSetEncoding stderr utf8
-  defaultMainWithIngredients (includingOptions testConfigOptions : defaultIngredients) tests
+main =
+  lookupEnv testWorkerVariable >>= \case
+    Just _ -> workerMain
+    Nothing -> do
+      hSetEncoding stdout utf8
+      hSetEncoding stderr utf8
+      defaultMainWithIngredients (includingOptions testConfigOptions : defaultIngredients) tests

@@ -17,6 +17,7 @@ import GhcWorker.Debug (dumpState, withGhcDebug)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
+import Internal.Diagnostics (describeRequest, describeTarget)
 import Internal.Log.Events (loggerWithEvents)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
@@ -30,7 +31,7 @@ import Types.Grpc (RequestArgs (..))
 import Types.Log (Logger (..), TraceId, defaultLogConfig, newConfiguredLog)
 import Types.Settings (Settings (..))
 import Types.State (WorkerState (..))
-import Types.Target (TargetSpec (..))
+import Types.Target (TargetSpec (..), renderTargetSpec)
 
 -- | Compile a single module and attach its ABI hash to the result.
 compileAndReadAbiHash ::
@@ -124,8 +125,9 @@ ghcHandler state traceId =
     let fallbackLog = loggerWithEvents defaultLogConfig events logVar
     result <- try do
       buckArgs <- either parseError pure (parseBuckArgs commandEnv argv)
+      describeRequest (requestMode buckArgs) (requestTarget buckArgs)
       args <- toGhcArgs buckArgs (Just settings)
-      let log = loggerWithEvents settings.logConfig events logVar
+      let log = tracingTarget (loggerWithEvents settings.logConfig events logVar)
       log.debug (Text.pack (unlines (coerce argv)))
       let env = Env {log, state, args = args}
       dispatch events env buckArgs
@@ -133,3 +135,28 @@ ghcHandler state traceId =
   where
     parseError msg =
       throwIO (userError ("Parsing Buck args failed: " ++ msg))
+
+-- | The request's mode, for the in-flight table.
+requestMode :: BuckArgs -> Text
+requestMode args =
+  case args.mode of
+    Just ModeCompile -> "compile"
+    Just ModeMetadata -> "metadata"
+    Just ModeLink -> "link"
+    Just ModeEvaluate -> "evaluate"
+    Just (ModeUnknown m) -> Text.pack m
+    Nothing -> "no-mode"
+
+-- | The request's target as far as its arguments name it, for the in-flight table.
+-- A metadata request determines its unit later, which 'tracingTarget' records.
+requestTarget :: BuckArgs -> Text
+requestTarget args =
+  case (args.unit, args.moduleName) of
+    (Just unit, Just name) -> Text.pack (unit ++ ":" ++ name)
+    (Just unit, Nothing) -> Text.pack unit
+    _ -> maybe "?" Text.pack args.abiOut
+
+-- | Record the target in the in-flight table when the request sets it in its log.
+tracingTarget :: Logger -> Logger
+tracingTarget Logger {..} =
+  Logger {setTarget = \ target -> describeTarget (renderTargetSpec target) >> setTarget target, ..}

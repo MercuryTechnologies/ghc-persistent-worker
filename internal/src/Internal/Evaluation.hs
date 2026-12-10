@@ -1,7 +1,6 @@
 -- | Core logic for bytecode evaluation.
 module Internal.Evaluation where
 
-import Control.Concurrent (withMVar)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, mapExceptT, runExceptT, throwE)
@@ -21,6 +20,7 @@ import GHC.Unit (moduleUnitId)
 import GHCi.RemoteTypes (ForeignHValue)
 import Internal.Cache.Hpt (loadHomeUnit)
 import Internal.Compat.GHC914 (hscSetModuleGraph, initEvalOptsNoStep, moduleImport)
+import Internal.Diagnostics (withMVarTraced)
 import Internal.Evaluation.Result (
   ResultAdapter (..),
   ResultSort,
@@ -46,7 +46,7 @@ setupEvaluationSession :: Env -> ModuleTarget -> OsPath -> Ghc HscEnv
 setupEvaluationSession env target homeUnit = do
   hsc_env0 <- getSession
   dflags0 <- getSessionDynFlags
-  hsc_env2 <- liftIO $ withMVar env.state \ state -> do
+  hsc_env2 <- liftIO $ withMVarTraced "evaluation.loadHomeUnit" env.state \ state -> do
     (_, hsc_env1) <- loadHomeUnit env.log dflags0 (moduleUnitId target.module_) (state, hsc_env0) homeUnit
     pure (hscSetModuleGraph state.make.moduleGraphState.moduleGraph hsc_env1)
   let hsc_env3 = hscSetActiveUnitId (moduleUnitId target.module_) hsc_env2

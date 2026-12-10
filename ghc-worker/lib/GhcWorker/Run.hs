@@ -5,6 +5,7 @@ module GhcWorker.Run where
 import BuckWorkerProto (Worker)
 import Control.Applicative (many, optional, (<|>))
 import Control.Concurrent (MVar, newMVar)
+import Control.Exception (SomeException, displayException, try)
 import Data.Bifunctor (first)
 import Data.Maybe (fromMaybe)
 import Data.Text (pack, unpack)
@@ -13,6 +14,9 @@ import GhcWorker.GhcHandler (ghcHandler)
 import GhcWorker.Grpc (ghcMethods)
 import GhcWorker.Instrumentation (WorkerStatus (..), toGrpcHandler)
 import GhcWorker.Orchestration (runCentralGhcSpawned)
+import GhcWorker.Recording (Recorder, traceRequests, withRecorder)
+import GhcWorker.ThreadDump (installThreadDumpHandler)
+import Internal.Diagnostics (workerUptime)
 import Internal.State (newState)
 import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
 import Network.GRPC.Server.StreamType (Methods)
@@ -34,6 +38,7 @@ import Options.Applicative (
   value,
   (<**>),
   )
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import System.OsPath.Extra (toOsPath)
 import Types.FeatureFlags (Feature (..), parseFeatureFlag)
 import Types.Log (LogConfig (..), LogLevel (..), TraceId (..), defaultLogLevel, parseLogLevel)
@@ -49,7 +54,11 @@ data CliOptions =
     serve :: ServerSocketPath,
 
     -- | Runtime feature flags.
-    settings :: Settings
+    settings :: Settings,
+
+    -- | Append each request's receipt and end to this file, to replay them with
+    -- @ghc-worker-replay@.
+    recordRequests :: Maybe FilePath
   }
   deriving stock (Eq, Show)
 
@@ -99,7 +108,15 @@ cliOptionsParser = do
   features0 <- featureFlagsParser
   maxBytecode <- maxBytecodeParser
   logConfig <- logConfigParser
-  pure CliOptions {serve, settings = features0 {lazyByteCodeCacheLimit = maxBytecode, logConfig}}
+  recordRequests <- optional $ strOption $
+    long "record-requests"
+    <> metavar "FILE"
+    <> help "Append a JSON line to FILE when a request is received and when it finishes"
+  pure CliOptions {
+    serve,
+    settings = features0 {lazyByteCodeCacheLimit = maxBytecode, logConfig},
+    recordRequests
+  }
 
 cliOptionsParserInfo :: ParserInfo CliOptions
 cliOptionsParserInfo =
@@ -113,23 +130,39 @@ createMethods ::
   MVar WorkerState ->
   MVar WorkerStatus ->
   Maybe TraceId ->
+  Maybe Recorder ->
   IO (Methods IO (ProtobufMethodsOf Worker))
-createMethods settings state status traceId = do
+createMethods settings state status traceId recorder = do
   instrChan <-
     if featureOn FeatureInstrument settings
     then Just <$> newEventClients defaultEventQueueCapacity
     else pure Nothing
-  pure (ghcMethods state instrChan (toGrpcHandler (ghcHandler state traceId) status state instrChan))
+  let handler = toGrpcHandler (ghcHandler state traceId) status state instrChan
+  pure (ghcMethods state instrChan (traceRequests recorder handler))
 
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
 runWorker :: CliOptions -> IO ()
-runWorker CliOptions {serve, settings} = do
+runWorker CliOptions {serve, settings, recordRequests} = do
+  _ <- workerUptime
+  installThreadDumpHandler traceId
   state <- newState settings
   status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
-  methods <- createMethods settings state status traceId
-  runCentralGhcSpawned methods serve
+  withRecorder recordRequests \ recorder -> do
+    methods <- createMethods settings state status traceId recorder
+    runCentralGhcSpawned methods serve
   where
     traceId = if null serve.traceId then Nothing else Just (TraceId serve.traceId)
 
 parseCliArgs :: IO CliOptions
 parseCliArgs = execParser cliOptionsParserInfo
+
+-- | The worker executable's main function.
+workerMain :: IO ()
+workerMain = do
+  hSetBuffering stdout LineBuffering
+  hSetBuffering stderr LineBuffering
+  try (runWorker =<< parseCliArgs) >>= \case
+    Right () ->
+      hPutStrLn stderr "Worker terminated without cancellation."
+    Left (err :: SomeException) ->
+      hPutStrLn stderr ("Worker terminated with exception: " ++ displayException err)

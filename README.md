@@ -215,3 +215,45 @@ less severe than the level is left out.
 
 So `--log-level info` keeps debug messages out of all four, and `--log-level-events info`
 keeps them off the event stream alone. The defaults log as the worker did before the options.
+
+Diagnosing hangs
+================
+
+These tools tell a deadlocked worker from a request that never reached it.
+
+* Each request's thread is labelled with its number, mode and target, and the worker writes
+  `request N received` and `request N finished` to its stderr as they happen, with
+  `[ghc-worker SECONDS]` worker uptime. Buck2 keeps a worker's stderr in
+  `/tmp/buck2_worker/*/stderr`.
+* The worker logs each wait for, and each hold of, its state lock and GHC's loader and
+  linker locks: `lock SITE request N ThreadId T waiting`, `acquired wait=…`,
+  `released hold=…`. A request that is received but never finished, waiting at a site
+  another request holds, points at the worker. A request Buck2 sent that the worker never
+  received points at Buck2 or buck-proxy.
+* `kill -QUIT <ghc-worker pid>` writes a thread dump to the worker's stderr and to
+  `/tmp/ghc-persistent-worker/log/<trace id or pid>/threads-<pid>-<time>.txt`, without stopping
+  the worker: every thread with its label, status and decoded stack, and the requests in
+  flight with the lock each waits for or holds. The libraries are built with
+  `-finfo-table-map`, so stack frames name their source.
+* `ghc-worker --record-requests FILE` appends each request, with its arguments, environment,
+  working directory and time, and its exit code when it finishes, to `FILE` as JSON lines.
+  With buck-proxy, add it to the worker's arguments in the toolchain.
+
+Replaying a recording
+---------------------
+
+`ghc-worker-replay` sends a recording's requests straight to fresh workers, below Buck2 and
+buck-proxy, until a worker stops making progress:
+
+```
+ghc-worker-replay requests.jsonl --worker $(which ghc-worker) --iterations 50 \
+  --stall-timeout 180 --limit 200 --concurrency 48 --shuffle 7 --rts -N8 --out replay
+```
+
+Run it from where the recording was made, after the build that made it, so that the
+outputs and inputs the requests name exist. By default requests start at their recorded
+times (`--time-scale` shortens the gaps); `--concurrency N` starts them in order as soon as
+fewer than `N` are in flight. When no request finishes for `--stall-timeout` seconds while
+some are in flight, the replay sends the worker `SIGQUIT` and keeps the dump, the worker's
+stderr and the unfinished requests in `--out`. Iterations whose exit codes differ from the
+recording are kept as well, with the requests that differ named in the output.

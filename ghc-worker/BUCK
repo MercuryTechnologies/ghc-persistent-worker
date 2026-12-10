@@ -61,6 +61,7 @@ haskell_library(
         "//haskell:directory",
         "//haskell:process",
         "//haskell:file-io",
+        "//haskell:filepath",
         "//haskell:ghc",
         "//haskell:grapesy",
         "//haskell:optparse-applicative",
@@ -68,6 +69,8 @@ haskell_library(
         "//haskell:process",
         "//haskell:stm",
         "//haskell:text",
+        "//haskell:time",
+        "//haskell:unix",
         "//grpc:buck-worker-grpc",
         "//internal:buck-worker-internal",
         "//proto:buck-worker-proto",
@@ -80,7 +83,7 @@ haskell_library(
 
 haskell_binary(
     name = "ghc-worker",
-    srcs = glob(["app/**/*.hs"]),
+    srcs = glob(["app/ghc-worker/**/*.hs"]),
     compiler_flags =
         extension_flags(default_language, default_extensions + other_extensions) +
         other_common_ghc_options +
@@ -90,6 +93,24 @@ haskell_binary(
     strip_prefix = ["app"],
     deps = [
         "//haskell:base",
+        ":ghc-worker-lib",
+    ],
+    visibility = ["PUBLIC"],
+    allow_worker = False,
+)
+
+haskell_binary(
+    name = "ghc-worker-replay",
+    srcs = glob(["app/ghc-worker-replay/**/*.hs"]),
+    compiler_flags =
+        extension_flags(default_language, default_extensions + other_extensions) +
+        other_common_ghc_options +
+        ["-O2"],
+    linker_flags = ["-O2", "-threaded", "-rtsopts"],
+    strip_prefix = ["app"],
+    deps = [
+        "//haskell:base",
+        "//haskell:optparse-applicative",
         ":ghc-worker-lib",
     ],
     visibility = ["PUBLIC"],
@@ -130,6 +151,12 @@ haskell_binary(
         "//haskell:directory",
         "//haskell:process",
         "//haskell:stm",
+
+        "//haskell:async",
+        "//haskell:grapesy",
+        "//haskell:unix",
+        "//grpc:buck-worker-grpc",
+        "//proto:buck-worker-proto",
     ],
     visibility = ["PUBLIC"],
     allow_worker = False,

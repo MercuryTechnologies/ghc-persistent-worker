@@ -74,6 +74,8 @@ common all
 
 library
     import: all
+    -- An info table map, so that the stacks in a thread dump name the worker's code.
+    ghc-options: -finfo-table-map
     hs-source-dirs:   src
     exposed-modules:  Internal.AbiHash
                       Internal.BuildPlan
@@ -93,6 +95,7 @@ library
                       Internal.Compile.Make
                       Internal.Compile.Phase
                       Internal.Debug
+                      Internal.Diagnostics
                       Internal.DynFlags
                       Internal.DynFlags.Options
                       Internal.DynFlags.Parse
@@ -139,7 +142,8 @@ library
                       temporary,
                       text,
                       time,
-                      transformers
+                      transformers,
+                      unix
     default-language: GHC2021
     default-extensions:
       BlockArguments,
