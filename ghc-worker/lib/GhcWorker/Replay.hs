@@ -63,6 +63,7 @@ import System.Exit (ExitCode)
 import System.FilePath ((</>))
 import System.IO (IOMode (..), withFile)
 import System.OsPath.Extra (toOsPath)
+import System.Posix.Process (getProcessID)
 import System.Posix.Signals (Signal, signalProcess, sigKILL, sigQUIT)
 import System.Posix.Types (ProcessID)
 import System.Process (
@@ -308,7 +309,9 @@ runIteration :: ReplayOptions -> [ReplayRequest] -> Int -> IO IterationResult
 runIteration options requests n = do
   createDirectoryIfMissing True dir
   base <- getMonotonicTime
-  let traceId = "replay" ++ show (round (base * 1000) :: Integer)
+  self <- getProcessID
+  -- Unique among the replays that run at the same time, so that their sockets and dumps don't mix.
+  let traceId = "replay" ++ show self ++ "_" ++ show (round (base * 1000) :: Integer)
       socketDir = "/tmp/ghc-worker-replay" </> (traceId ++ "-" ++ show n)
       socket = socketDir </> "socket"
   createDirectoryIfMissing True socketDir
