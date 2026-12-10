@@ -14,6 +14,7 @@ import GhcWorker.Grpc (ghcMethods)
 import GhcWorker.Instrumentation (WorkerStatus (..), toGrpcHandler)
 import GhcWorker.Orchestration (runCentralGhcSpawned)
 import GhcWorker.Recording (Recorder, traceRequests, withRecorder)
+import GhcWorker.ThreadDump (installThreadDumpHandler)
 import Internal.Diagnostics (workerUptime)
 import Internal.State (newState)
 import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
@@ -141,6 +142,7 @@ createMethods settings state status traceId recorder = do
 runWorker :: CliOptions -> IO ()
 runWorker CliOptions {serve, settings, recordRequests} = do
   _ <- workerUptime
+  installThreadDumpHandler traceId
   state <- newState settings
   status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
   withRecorder recordRequests \ recorder -> do

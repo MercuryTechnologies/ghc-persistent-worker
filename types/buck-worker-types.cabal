@@ -23,6 +23,8 @@ flag linkables
 
 library
   ghc-options: -Wall -Widentities -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wredundant-constraints -Wunused-type-patterns -Wunused-packages -O2
+  -- An info table map, so that the stacks in a thread dump name the worker's code.
+  ghc-options: -finfo-table-map
   default-language: GHC2021
   default-extensions:
     BlockArguments,

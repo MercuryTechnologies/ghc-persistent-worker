@@ -57,7 +57,8 @@ common all
 
 library
   import: all
-  ghc-options: -O2
+  -- An info table map, so that the stacks in a thread dump name the worker's code.
+  ghc-options: -O2 -finfo-table-map
   hs-source-dirs: lib
   exposed-modules:
     GhcWorker.CompileResult
@@ -69,6 +70,7 @@ library
     GhcWorker.Orchestration
     GhcWorker.Recording
     GhcWorker.Run
+    GhcWorker.ThreadDump
   build-depends:
     async,
     aeson,
@@ -82,13 +84,16 @@ library
     deepseq,
     directory,
     file-io,
+    filepath,
     ghc,
     grapesy >=1.0.1,
     optparse-applicative,
     os-string,
     process,
     stm,
-    text
+    text,
+    time,
+    unix
   if (flag(ghc-debug))
     build-depends:
        ghc-debug-stub
@@ -167,4 +172,5 @@ test-suite ghc-worker-test
     tasty >= 1.5.4,
     tasty-hedgehog,
     tasty-hunit,
-    text
+    text,
+    unix

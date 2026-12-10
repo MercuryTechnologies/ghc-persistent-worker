@@ -31,6 +31,7 @@
           "deepseq"
           "directory"
           "file-io"
+          "filepath"
           "ghc"
           "ghc-debug-stub"
           "grapesy"
@@ -40,6 +41,7 @@
           "stm"
           "text"
           "time"
+          "unix"
         ];
       };
 
@@ -74,6 +76,7 @@
           "tasty-hedgehog"
           "tasty-hunit"
           "text"
+          "unix"
         ];
         source-dirs = "test";
         component = {

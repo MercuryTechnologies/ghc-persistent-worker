@@ -74,6 +74,8 @@ common all
 
 library
     import: all
+    -- An info table map, so that the stacks in a thread dump name the worker's code.
+    ghc-options: -finfo-table-map
     hs-source-dirs:   src
     exposed-modules:  Internal.AbiHash
                       Internal.BuildPlan
