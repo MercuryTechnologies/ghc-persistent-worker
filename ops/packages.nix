@@ -51,7 +51,10 @@
         enable = true;
         dependencies = [
           "aeson"
+          "async"
+          "buck-worker-grpc"
           "buck-worker-internal"
+          "buck-worker-proto"
           "buck-worker-types"
           "bytestring"
           "containers"
@@ -63,6 +66,7 @@
           "ghc-boot"
           "ghc-paths"
           "ghc-worker-test-common"
+          "grapesy"
           "hedgehog"
           "process"
           "stm"

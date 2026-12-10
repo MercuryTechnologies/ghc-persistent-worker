@@ -67,6 +67,7 @@ library
     GhcWorker.Grpc
     GhcWorker.Instrumentation
     GhcWorker.Orchestration
+    GhcWorker.Recording
     GhcWorker.Run
   build-depends:
     async,
@@ -125,6 +126,7 @@ test-suite ghc-worker-test
     ByteCodeCacheTest,
     CacheUnitsTest,
     DepFilesTest,
+    DiagnosticsTest,
     EventClientsTest,
     ExtUnitResumeTest,
     LevelResumeTest,
@@ -142,7 +144,10 @@ test-suite ghc-worker-test
   ghc-options: -threaded -rtsopts "-with-rtsopts=-N -T"
   build-depends:
     aeson,
+    async,
+    buck-worker-grpc,
     buck-worker-internal,
+    buck-worker-proto,
     buck-worker-types,
     bytestring,
     containers,
@@ -155,6 +160,7 @@ test-suite ghc-worker-test
     ghc-paths,
     ghc-worker,
     ghc-worker-test-common,
+    grapesy,
     hedgehog >= 1.5,
     process,
     stm,

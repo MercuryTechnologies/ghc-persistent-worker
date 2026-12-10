@@ -11,6 +11,7 @@ import ByteCodeCacheTest (test_evictBySize, test_touchNoEviction)
 #endif
 import CacheUnitsTest (test_cacheUnits)
 import DepFilesTest (test_depFiles)
+import DiagnosticsTest (test_diagnostics)
 import EventClientsTest (test_eventClients)
 import ExtUnitResumeTest (test_extUnitResume)
 import LevelResumeTest (test_levelResume)
@@ -78,7 +79,8 @@ testsGeneral =
     test_buildTh,
     test_extUnitResume,
     test_levelResume,
-    test_extraLibs
+    test_extraLibs,
+    test_diagnostics
   ]
   <>
   byteCodeCacheTests

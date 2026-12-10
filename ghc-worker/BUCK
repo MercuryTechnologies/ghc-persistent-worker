@@ -130,6 +130,11 @@ haskell_binary(
         "//haskell:directory",
         "//haskell:process",
         "//haskell:stm",
+
+        "//haskell:async",
+        "//haskell:grapesy",
+        "//grpc:buck-worker-grpc",
+        "//proto:buck-worker-proto",
     ],
     visibility = ["PUBLIC"],
     allow_worker = False,
