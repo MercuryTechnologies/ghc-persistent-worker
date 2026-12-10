@@ -35,7 +35,7 @@ import GHC.Utils.Panic (panic, pprPanic)
 import GHC.Utils.TmpFs (TempDir (..), cleanTempDirs, cleanTempFiles, initTmpFs)
 import Internal.Cache.Hpt (depsFromModuleGraph, loadCachedDeps, loadHomeUnit)
 import Internal.Compat.GHC914 (hscSetModuleGraph)
-import Internal.Diagnostics (modifyMVarTraced)
+import Internal.Diagnostics (modifyMVarTraced, restoreSigQuitHandler)
 import Internal.DynFlags (buckLocation, initDynFlags, mkTargetAsInterpreted, parseFlags, setupPath, updateGlobalFlags)
 import Internal.Env (withDebugLog)
 import Internal.Error (handleExceptions)
@@ -122,6 +122,7 @@ runWithSession ::
   IO (Maybe a)
 runWithSession Env {..} session prog =
   runGhc session $ withSignalHandlers do
+    liftIO restoreSigQuitHandler
     handleExceptions log Nothing prog
 
 cleanupSession :: Session -> IO ()

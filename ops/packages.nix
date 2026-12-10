@@ -211,6 +211,7 @@
           "text"
           "time"
           "transformers"
+          "unix"
         ];
         source-dirs = "src";
         ghc-options = ["-O2"];

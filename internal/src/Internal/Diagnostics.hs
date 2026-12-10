@@ -21,10 +21,14 @@ module Internal.Diagnostics (
   modifyMVarTraced,
   modifyMVarTraced_,
   withMVarTraced,
+  installSigQuitHandler,
+  restoreSigQuitHandler,
 ) where
 
 import Control.Concurrent (MVar, ThreadId, modifyMVar, myThreadId)
 import Control.Exception (onException)
+import Control.Monad (void)
+import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
@@ -36,6 +40,7 @@ import GHC.Conc (labelThread)
 import Numeric (showFFloat)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Unsafe (unsafePerformIO)
+import System.Posix.Signals (Handler (Catch), installHandler, sigQUIT)
 
 -- | A request that the worker has received and not yet answered.
 data InFlight =
@@ -227,3 +232,23 @@ modifyMVarTraced_ site var f =
 withMVarTraced :: Text -> MVar a -> (a -> IO b) -> IO b
 withMVarTraced site var f =
   modifyMVarTraced site var \ a -> (a,) <$> f a
+
+sigQuitAction :: IORef (Maybe (IO ()))
+sigQuitAction = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE sigQuitAction #-}
+
+-- | Run the action each time the process receives @SIGQUIT@, such as to write a thread dump.
+installSigQuitHandler :: IO () -> IO ()
+installSigQuitHandler action = do
+  writeIORef sigQuitAction (Just action)
+  restoreSigQuitHandler
+
+-- | Install the handler of 'installSigQuitHandler' again, if there is one.
+--
+-- GHC's @withSignalHandlers@, which each session runs in, replaces the @SIGQUIT@ handler while any
+-- session runs, with one that interrupts the thread of the session that installed it, and puts the
+-- old handler back when no session runs. Without this, a busy worker would not write a dump.
+restoreSigQuitHandler :: IO ()
+restoreSigQuitHandler =
+  readIORef sigQuitAction >>= traverse_ \ action ->
+    void (installHandler sigQUIT (Catch action) Nothing)

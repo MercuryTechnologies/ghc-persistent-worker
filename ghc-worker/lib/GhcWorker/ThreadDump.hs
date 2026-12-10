@@ -9,7 +9,6 @@ module GhcWorker.ThreadDump (
 
 import Control.Concurrent (ThreadId, myThreadId)
 import Control.Exception (SomeException, displayException, try)
-import Control.Monad (void)
 import Data.Time (getCurrentTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 import GHC.Conc.Sync (listThreads, threadLabel, threadStatus)
@@ -17,6 +16,7 @@ import GHC.Stack.CloneStack (StackEntry (..), cloneThreadStack, decode)
 import Internal.Diagnostics (
   diagLine,
   inFlightRequests,
+  installSigQuitHandler,
   renderInFlight,
   requestOfThread,
   workerUptime,
@@ -26,7 +26,6 @@ import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>))
 import System.IO (hPutStr, stderr)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (Handler (Catch), installHandler, sigQUIT)
 import System.Timeout (timeout)
 import Types.Log (TraceId (..))
 
@@ -91,11 +90,11 @@ writeThreadDump traceId = do
   writeFile path dump
   pure path
 
--- | Write a dump each time the process receives @SIGQUIT@.
+-- | Write a dump each time the process receives @SIGQUIT@, also while GHC sessions run.
 -- The handler runs in a thread of its own, so the worker keeps serving.
 installThreadDumpHandler :: Maybe TraceId -> IO ()
 installThreadDumpHandler traceId =
-  void (installHandler sigQUIT (Catch dump) Nothing)
+  installSigQuitHandler dump
   where
     dump = do
       diagLine "SIGQUIT received, writing a thread dump"
