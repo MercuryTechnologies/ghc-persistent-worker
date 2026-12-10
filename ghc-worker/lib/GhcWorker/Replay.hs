@@ -117,7 +117,8 @@ data ReplayOptions =
     shuffleSeed :: Maybe Word64,
     out :: FilePath,
     stopOnHang :: Bool,
-    -- | Keep the directories of iterations that didn't hang.
+    -- | Keep the directories of iterations that completed with the recorded exit codes.
+    -- Directories of the other iterations are always kept.
     keep :: Bool,
     -- | The worker's working directory, by default the one of the first request.
     cwd :: Maybe FilePath,
@@ -339,7 +340,7 @@ runIteration options requests n = do
   end <- getMonotonicTime
   let (outcome, unfinished, drifts) = result
   removeDirectoryRecursive socketDir `catchAll` pure ()
-  when (outcome == Completed && not options.keep) do
+  when (outcome == Completed && null drifts && not options.keep) do
     removeDirectoryRecursive dir `catchAll` pure ()
   pure IterationResult {iteration = n, outcome, duration = end - start, dir, unfinished, drifts}
   where
@@ -416,7 +417,13 @@ renderIteration r =
     ++ (
       if null r.drifts
       then []
-      else [show (length r.drifts), "exit codes differ from the recording"])
+      else [
+        show (length r.drifts),
+        "exit codes differ from the recording:",
+        show (map (.id) r.drifts),
+        "in",
+        r.dir
+      ])
 
 -- | A summary of all iterations, with the requests whose exit codes differ from the recording.
 renderSummary :: [IterationResult] -> String

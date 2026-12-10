@@ -68,11 +68,12 @@ cliParser = do
     long "rts" <> metavar "ARG" <> help "An RTS option for the worker, e.g. -N4"
   out <- strOption $
     long "out" <> metavar "DIR" <> value "ghc-worker-replay" <> showDefault
-    <> help "Where to keep the artifacts of hung iterations"
+    <> help "Where to keep the artifacts of iterations that hung or drifted"
   cwd <- optional $ strOption $
     long "cwd" <> metavar "DIR" <> help "The worker's directory, by default the recorded one"
   stopOnHang <- switch (long "stop-on-hang" <> help "Stop after the first hung iteration")
-  keep <- switch (long "keep" <> help "Keep the directories of iterations that didn't hang")
+  keep <- switch $
+    long "keep" <> help "Also keep the directories of iterations that completed as recorded"
   workerArgs <- many (strArgument (metavar "-- WORKER_ARG..."))
   pure Cli {
     recording,
