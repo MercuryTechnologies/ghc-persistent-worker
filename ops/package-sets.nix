@@ -117,6 +117,14 @@ in {
     ghci.args = ["-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DLINKABLES" "-DGBC" "-DOSPATH_PKGDB"];
   };
 
+  envs.min-ghc914 = latestEnv [] // {
+    localPackage = api: pkg: api.minimal (api.notest pkg);
+    expose.scoped = true;
+    package-set.extends = "mercury-ghc9141";
+    overrides = commonOverrides ["unit-index" "downsweep-cache" "linkables" "gbc"] ++ [ipeOverrides];
+    ghci.args = ["-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DLINKABLES" "-DGBC" "-DOSPATH_PKGDB"];
+  };
+
   # This environment is for building the worker with an externally provided, impure GHC.
   envs.cabal-build = {
     expose.shell = true;
