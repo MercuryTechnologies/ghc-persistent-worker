@@ -44,6 +44,9 @@ data ExecutorError =
   |
   -- | The executor doesn't implement this kind of task.
   Unsupported Text
+  |
+  -- | The bytecode couldn't be loaded.
+  LoadFailed Text
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
