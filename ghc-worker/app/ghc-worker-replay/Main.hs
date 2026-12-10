@@ -2,6 +2,7 @@
 
 module Main where
 
+import Control.Exception (catch)
 import GhcWorker.Recording (readRecording)
 import GhcWorker.Replay (
   Dispatch (..),
@@ -9,8 +10,10 @@ import GhcWorker.Replay (
   Outcome (..),
   ReplayOptions (..),
   defaultReplayOptions,
+  Terminated (..),
   renderSummary,
   runReplay,
+  withTermination,
   )
 import Options.Applicative (
   Parser,
@@ -101,7 +104,8 @@ main = do
       info (cliParser <**> helper)
         (fullDesc <> progDesc "Replay recorded requests against fresh ghc-worker processes")
   events <- readRecording recording
-  results <- runReplay options events
+  results <- withTermination (runReplay options events) `catch` \ (Terminated sig) ->
+    exitWith (ExitFailure (128 + fromIntegral sig))
   putStr (renderSummary results)
   if any (\ r -> r.outcome == Hung) results
   then exitWith (ExitFailure 2)

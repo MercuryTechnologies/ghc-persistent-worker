@@ -19,10 +19,12 @@ module GhcWorker.Replay (
   runReplay,
   runIteration,
   renderSummary,
+  Terminated (..),
+  withTermination,
 ) where
 
 import Common.Grpc (sendRequest, waitPoll)
-import Control.Concurrent (threadDelay)
+import Control.Concurrent (myThreadId, threadDelay, throwTo)
 import Control.Concurrent.Async (forConcurrently_, replicateConcurrently_, withAsync)
 import Control.Concurrent.STM (
   TVar,
@@ -33,7 +35,7 @@ import Control.Concurrent.STM (
   readTVarIO,
   writeTVar,
   )
-import Control.Exception (SomeException, bracket, displayException, try)
+import Control.Exception (Exception, SomeException, bracket, displayException, try)
 import Control.Monad (when)
 import Data.Bits (shiftR, xor)
 import Data.Foldable (traverse_)
@@ -64,7 +66,16 @@ import System.FilePath ((</>))
 import System.IO (IOMode (..), withFile)
 import System.OsPath.Extra (toOsPath)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (Signal, signalProcess, sigKILL, sigQUIT)
+import System.Posix.Signals (
+  Handler (Catch),
+  Signal,
+  installHandler,
+  signalProcess,
+  sigINT,
+  sigKILL,
+  sigQUIT,
+  sigTERM,
+  )
 import System.Posix.Types (ProcessID)
 import System.Process (
   CreateProcess (..),
@@ -389,6 +400,24 @@ runIteration options requests n = do
     catchAll ma handler = try @SomeException ma >>= either (const handler) pure
 
     a <|> b = maybe b Just a
+
+-- | The replay received this signal, @SIGTERM@ or @SIGINT@.
+newtype Terminated = Terminated Signal
+  deriving stock (Show)
+
+instance Exception Terminated
+
+-- | Run the action with @SIGTERM@ and @SIGINT@ turned into 'Terminated' in the calling thread.
+-- The exception unwinds the iteration, whose bracket then stops its worker. Without this,
+-- @SIGTERM@ ends the replay at once and leaves the worker running.
+withTermination :: IO a -> IO a
+withTermination action = do
+  self <- myThreadId
+  let install sig = installHandler sig (Catch (throwTo self (Terminated sig))) Nothing
+  bracket
+    ((,) <$> install sigTERM <*> install sigINT)
+    (\ (term, int) -> installHandler sigTERM term Nothing >> installHandler sigINT int Nothing)
+    (const action)
 
 -- | Run the iterations, stopping after a hang if the options say so.
 runReplay :: ReplayOptions -> [RecordedEvent] -> IO [IterationResult]

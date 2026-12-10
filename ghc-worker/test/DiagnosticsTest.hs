@@ -3,7 +3,9 @@ module DiagnosticsTest where
 import Common.Grpc (runGrpcServer, sendRequest, waitPoll)
 import Control.Concurrent (MVar, newMVar, putMVar, takeMVar, threadDelay)
 import Control.Concurrent.Async (async, wait, withAsync)
+import Control.Exception (try)
 import Control.Monad (when)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Control.Monad.IO.Class (liftIO)
 import qualified Data.Map.Strict as Map
 import Data.Foldable (for_)
@@ -18,8 +20,10 @@ import GhcWorker.Replay (
   IterationResult (..),
   Outcome (..),
   ReplayOptions (..),
+  Terminated (..),
   defaultReplayOptions,
   runReplay,
+  withTermination,
   )
 import GhcWorker.Run (createMethods)
 import GhcWorker.ThreadDump (installThreadDumpHandler, threadDumpDir)
@@ -33,7 +37,7 @@ import System.Environment (getExecutablePath, setEnv)
 import System.FilePath ((</>))
 import System.OsPath.Extra (toOsPath)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (raiseSignal, sigQUIT, sigSTOP, signalProcess)
+import System.Posix.Signals (nullSignal, raiseSignal, sigQUIT, sigSTOP, sigTERM, signalProcess)
 import Test.Run (unitTest, withTemp)
 import Test.Tasty (DependencyType (AllFinish), TestTree, dependentTestGroup)
 import Types.Log (TraceId (..))
@@ -193,10 +197,41 @@ test_replayStall =
       completedDirExists <- liftIO (doesDirectoryExist (out </> "iter-1"))
       assert (not completedDirExists)
 
+test_replayTerminated :: TestTree
+test_replayTerminated =
+  withTemp "replay-term" \ getDir ->
+    unitTest "ghc-worker-replay stops its worker when it receives SIGTERM" do
+      dir <- liftIO getDir
+      exe <- liftIO getExecutablePath
+      let recording = dir </> "requests.jsonl"
+      liftIO do
+        writeRecording recording dir [invalidRequest]
+        setEnv testWorkerVariable "1"
+      events <- liftIO (readRecording recording)
+      workerRef <- liftIO (newIORef Nothing)
+      result <- liftIO $ try $ withTermination $ runReplay (defaultReplayOptions exe) {
+        -- More than the test can finish, so that the signal arrives during an iteration.
+        iterations = 1000,
+        out = dir </> "out",
+        onWorkerStarted = \ _ workerPid -> do
+          writeIORef workerRef (Just workerPid)
+          raiseSignal sigTERM
+      } events
+      case result of
+        Left (Terminated sig) -> sig === sigTERM
+        Right _ -> annotate "the replay finished" >> failure
+      worker <- liftIO (readIORef workerRef)
+      annotate (show worker)
+      for_ worker \ workerPid -> do
+        alive <- liftIO (try @IOError (signalProcess nullSignal workerPid))
+        assert (either (const True) (const False) alive)
+      assert (worker /= Nothing)
+
 test_diagnostics :: TestTree
 test_diagnostics =
   dependentTestGroup "diagnostics" AllFinish [
     test_threadDump,
     test_recordRequests,
-    test_replayStall
+    test_replayStall,
+    test_replayTerminated
   ]
