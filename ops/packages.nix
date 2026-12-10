@@ -49,6 +49,11 @@
         source-dirs = "app/ghc-worker";
       };
 
+      executables.ghc-worker-replay = {
+        source-dirs = "app/ghc-worker-replay";
+        dependencies = ["optparse-applicative"];
+      };
+
       tests.ghc-worker-test = {
         enable = true;
         dependencies = [

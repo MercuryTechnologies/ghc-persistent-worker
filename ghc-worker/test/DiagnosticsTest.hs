@@ -3,14 +3,24 @@ module DiagnosticsTest where
 import Common.Grpc (runGrpcServer, sendRequest, waitPoll)
 import Control.Concurrent (MVar, newMVar, putMVar, takeMVar, threadDelay)
 import Control.Concurrent.Async (async, wait, withAsync)
+import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import qualified Data.Map.Strict as Map
+import Data.Foldable (for_)
 import Data.Int (Int32)
 import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import GhcWorker.Instrumentation (WorkerStatus (..))
 import GhcWorker.Recording (RecordedEvent (..), readRecording, withRecorder)
+import GhcWorker.Replay (
+  Dispatch (..),
+  IterationResult (..),
+  Outcome (..),
+  ReplayOptions (..),
+  defaultReplayOptions,
+  runReplay,
+  )
 import GhcWorker.Run (createMethods)
 import GhcWorker.ThreadDump (installThreadDumpHandler, threadDumpDir)
 import Hedgehog (annotate, assert, failure, (===))
@@ -18,16 +28,21 @@ import Internal.State (newState)
 import Network.GRPC.Client (Server (..))
 import Network.GRPC.Common.Protobuf (defMessage, (&), (.~))
 import Proto.Worker_Fields qualified as Fields
-import System.Directory (doesDirectoryExist, listDirectory)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, listDirectory)
+import System.Environment (getExecutablePath, setEnv)
 import System.FilePath ((</>))
 import System.OsPath.Extra (toOsPath)
 import System.Posix.Process (getProcessID)
-import System.Posix.Signals (raiseSignal, sigQUIT)
+import System.Posix.Signals (raiseSignal, sigQUIT, sigSTOP, signalProcess)
 import Test.Run (unitTest, withTemp)
 import Test.Tasty (DependencyType (AllFinish), TestTree, dependentTestGroup)
 import Types.Log (TraceId (..))
 import Types.Settings (defaultSettings)
 import Types.State (WorkerState)
+
+-- | When this variable is set, the test executable runs as a worker, for the replay test.
+testWorkerVariable :: String
+testWorkerVariable = "GHC_WORKER_TEST_RUN_AS_WORKER"
 
 -- | Run a worker in this process on a socket in the given directory, with its state, until the
 -- action finishes.
@@ -131,9 +146,57 @@ test_recordRequests =
         [Just Nothing, Just (Just 1), Just (Just 0)]
       Map.size finished === 3
 
+-- | Write a recording of the given requests, each recorded with exit code 1.
+writeRecording :: FilePath -> FilePath -> [[String]] -> IO ()
+writeRecording file cwd requests =
+  writeFile file $ unlines $ concat
+    [ [ "{\"event\":\"received\",\"id\":" ++ show i
+        ++ ",\"time\":" ++ show (fromIntegral i * 0.01 :: Double)
+        ++ ",\"cwd\":" ++ show cwd ++ ",\"argv\":" ++ show argv ++ ",\"env\":{}}"
+      , "{\"event\":\"finished\",\"id\":" ++ show i ++ ",\"time\":1.0,\"exitCode\":1}"
+      ]
+    | (i, argv) <- zip [1 :: Int ..] requests
+    ]
+
+test_replayStall :: TestTree
+test_replayStall =
+  withTemp "replay" \ getDir ->
+    unitTest "ghc-worker-replay detects a stalled worker and keeps its artifacts" do
+      dir <- liftIO getDir
+      exe <- liftIO getExecutablePath
+      let recording = dir </> "requests.jsonl"
+          out = dir </> "out"
+      liftIO do
+        createDirectoryIfMissing True out
+        writeRecording recording dir [invalidRequest, invalidRequest, invalidRequest]
+        setEnv testWorkerVariable "1"
+      events <- liftIO (readRecording recording)
+      results <- liftIO $ runReplay (defaultReplayOptions exe) {
+        iterations = 2,
+        stallTimeout = 2,
+        dumpWait = 1,
+        dispatch = Concurrent 2,
+        out,
+        onWorkerStarted = \ n workerPid -> when (n == 2) (signalProcess sigSTOP workerPid)
+      } events
+      annotate (show results)
+      fmap (.outcome) results === [Completed, Hung]
+      fmap (.drifts) results === [[], []]
+      hung <- case results of
+        [_, r] -> pure r
+        _ -> failure
+      assert (not (null hung.unfinished))
+      for_ (["worker.stderr", "unfinished.txt"] :: [FilePath]) \ name -> do
+        exists <- liftIO (doesFileExist (hung.dir </> name))
+        annotate name
+        assert exists
+      completedDirExists <- liftIO (doesDirectoryExist (out </> "iter-1"))
+      assert (not completedDirExists)
+
 test_diagnostics :: TestTree
 test_diagnostics =
   dependentTestGroup "diagnostics" AllFinish [
     test_threadDump,
-    test_recordRequests
+    test_recordRequests,
+    test_replayStall
   ]

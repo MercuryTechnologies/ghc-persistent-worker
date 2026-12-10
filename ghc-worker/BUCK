@@ -83,7 +83,7 @@ haskell_library(
 
 haskell_binary(
     name = "ghc-worker",
-    srcs = glob(["app/**/*.hs"]),
+    srcs = glob(["app/ghc-worker/**/*.hs"]),
     compiler_flags =
         extension_flags(default_language, default_extensions + other_extensions) +
         other_common_ghc_options +
@@ -93,6 +93,24 @@ haskell_binary(
     strip_prefix = ["app"],
     deps = [
         "//haskell:base",
+        ":ghc-worker-lib",
+    ],
+    visibility = ["PUBLIC"],
+    allow_worker = False,
+)
+
+haskell_binary(
+    name = "ghc-worker-replay",
+    srcs = glob(["app/ghc-worker-replay/**/*.hs"]),
+    compiler_flags =
+        extension_flags(default_language, default_extensions + other_extensions) +
+        other_common_ghc_options +
+        ["-O2"],
+    linker_flags = ["-O2", "-threaded", "-rtsopts"],
+    strip_prefix = ["app"],
+    deps = [
+        "//haskell:base",
+        "//haskell:optparse-applicative",
         ":ghc-worker-lib",
     ],
     visibility = ["PUBLIC"],

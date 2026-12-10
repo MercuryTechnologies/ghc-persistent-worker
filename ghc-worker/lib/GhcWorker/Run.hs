@@ -5,6 +5,7 @@ module GhcWorker.Run where
 import BuckWorkerProto (Worker)
 import Control.Applicative (many, optional, (<|>))
 import Control.Concurrent (MVar, newMVar)
+import Control.Exception (SomeException, displayException, try)
 import Data.Bifunctor (first)
 import Data.Maybe (fromMaybe)
 import Data.Text (pack, unpack)
@@ -37,6 +38,7 @@ import Options.Applicative (
   value,
   (<**>),
   )
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import System.OsPath.Extra (toOsPath)
 import Types.FeatureFlags (Feature (..), parseFeatureFlag)
 import Types.Log (LogConfig (..), LogLevel (..), TraceId (..), defaultLogLevel, parseLogLevel)
@@ -154,3 +156,13 @@ runWorker CliOptions {serve, settings, recordRequests} = do
 parseCliArgs :: IO CliOptions
 parseCliArgs = execParser cliOptionsParserInfo
 
+-- | The worker executable's main function.
+workerMain :: IO ()
+workerMain = do
+  hSetBuffering stdout LineBuffering
+  hSetBuffering stderr LineBuffering
+  try (runWorker =<< parseCliArgs) >>= \case
+    Right () ->
+      hPutStrLn stderr "Worker terminated without cancellation."
+    Left (err :: SomeException) ->
+      hPutStrLn stderr ("Worker terminated with exception: " ++ displayException err)
