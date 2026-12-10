@@ -2,7 +2,7 @@
 
 module Internal.Metadata where
 
-import Control.Concurrent (readMVar, modifyMVar)
+import Control.Concurrent (readMVar)
 import Control.Monad (unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Maybe (MaybeT (..))
@@ -29,6 +29,7 @@ import GHC.Unit (UnitId)
 import GHC.Utils.Panic (throwGhcExceptionIO)
 import Internal.BuildPlan (buildPlanForSources)
 import Internal.BuildPlan.Json (writeBuildPlanWith)
+import Internal.Diagnostics (modifyMVarTraced)
 import Internal.Cache.Metadata (addHomeUnitTo, loadCachedDepUnits)
 import Internal.DynFlags (updateActiveUnitFlags)
 import Internal.Log (logTimed)
@@ -192,7 +193,8 @@ computeMetadata events env = do
       dflags <- getSessionDynFlags
       for_ env.args.cachedBuildPlans \ bp ->
         withSession \ hsc_env ->
-          liftIO $ modifyMVar env.state \ state -> loadCachedDepUnits env.log dflags bp (state, hsc_env)
+          liftIO $ modifyMVarTraced "metadata.loadCachedDepUnits" env.state \ state ->
+            loadCachedDepUnits env.log dflags bp (state, hsc_env)
       pure (Just ())
     logTimed env.log "Computing module graph" do
       MaybeT $ runSession env $ withDynFlags \ dflags srcs -> do

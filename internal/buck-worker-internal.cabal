@@ -93,6 +93,7 @@ library
                       Internal.Compile.Make
                       Internal.Compile.Phase
                       Internal.Debug
+                      Internal.Diagnostics
                       Internal.DynFlags
                       Internal.DynFlags.Options
                       Internal.DynFlags.Parse

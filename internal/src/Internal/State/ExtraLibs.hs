@@ -49,7 +49,7 @@ import GHC.Unit.State (UnitState (..))
 import GHC.Utils.CliOption (Option (..))
 import GHC.Utils.Outputable (text, (<+>))
 import Internal.Error (workerErrorIO)
-import Internal.State (modifyMakeState)
+import Internal.State (modifyMakeStateTraced)
 import System.Directory (findFile)
 import Types.State (WorkerState (..))
 import Types.State.Make (LibLoadState (..), MakeState (..))
@@ -127,7 +127,7 @@ loadUnitLibraries stateVar hsc_env interp units = do
           , not (lib `S.member` libState.loaded)
           ]
     unless (null pending) do
-      modifyMakeState stateVar \ make -> do
+      modifyMakeStateTraced "loadUnitLibraries" stateVar \ make -> do
         loaded <- foldM load make.extraLib.loaded pending
         pure (make {extraLib = make.extraLib {loaded}}, ())
   where
