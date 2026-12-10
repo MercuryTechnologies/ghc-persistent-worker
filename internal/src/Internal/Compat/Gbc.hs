@@ -30,7 +30,12 @@ import Types.Compat.Gbc (HomeByteCode)
 
 import GHC.ByteCode.Serialize (readBinByteCode)
 import GHC.Driver.Main (initWholeCoreBindings)
-import GHC.Linker.Types (BytecodeLoaderState (..), BytecodeState (..), LinkableWith (..), LinkerEnv (..))
+import GHC.Linker.Types (
+  BytecodeLoaderState (..),
+  BytecodeState (..),
+  LinkableWith (..),
+  LinkerEnv (..),
+  )
 import GHC.Runtime.Interpreter (loadDLLs)
 import GHC.Types.Name (nameModule_maybe)
 import GHC.Types.Name.Env (nonDetNameEnvElts)
@@ -57,6 +62,8 @@ import GHC.Driver.Main (initWholeCoreBindings)
 #endif
 
 #endif
+
+support_Gbc :: Bool
 
 -- | Throw a 'GHC.Types.SourceError.SourceError', using the error context derived from 'DynFlags' when the GHC API
 -- requires it.
@@ -117,6 +124,8 @@ loadSharedLibrary :: Interp -> FilePath -> IO (Either String ())
 
 #if defined(GBC)
 
+support_Gbc = True
+
 throwErrorsFor dflags = throwErrors (initSourceErrorContext dflags)
 
 setBytecodeSuf = Just \ bytecodeSuf d -> d {bytecodeSuf}
@@ -153,6 +162,8 @@ loadedModuleBcoNames LoaderState {bcos_loaded, bco_loader_state} =
 loadSharedLibrary interp so_file = fmap (const ()) <$> loadDLLs interp [so_file]
 
 #else
+
+support_Gbc = False
 
 throwErrorsFor _ = throwErrors
 
