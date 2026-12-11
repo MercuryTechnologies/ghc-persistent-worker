@@ -179,9 +179,7 @@ data ModuleLoadState =
   |
   Waiting (MVar ())
   |
-  RequestHi (MVar ())
-  |
-  RequestBCO (MVar ()) HomeModInfo
+  Request (MVar ())
 
 prepareHmiLoader ::
   HomePackageTable ->
@@ -207,7 +205,7 @@ prepareHmiLoader hpt name = do
           let m' = M.insert name new_lock m
               make' = make {bcoLoadState = m'}
           put s {make = make'}
-          pure (RequestHi new_lock)
+          pure (Request new_lock)
         Just lock -> pure (Waiting lock)
 
 -- | If the given module name is missing from the HPT, load the given interface from disk and store it in the module's
@@ -225,28 +223,19 @@ loadCachedDep ::
   ModuleName ->
   OsPath ->
   ModuleLoadState ->
-  IO ModuleLoadState
+  IO ()
 loadCachedDep log settings interp hsc_env name ifaceFile mod_load_state =
   case mod_load_state of
-    Loaded -> pure Loaded
-    Waiting lock -> readMVar lock >> pure Loaded
-    RequestHi lock -> loadHmiOnlyInterface >>= \ hmi -> pure (RequestBCO lock hmi)
-    RequestBCO lock hmi -> loadHmiFull hmi >> putMVar lock () >> pure Loaded
+    Loaded -> pure ()
+    Waiting lock -> readMVar lock
+    Request lock -> loadHmi >> putMVar lock ()
   where
-    loadHmiOnlyInterface = do
-      logTimed log ("Loading HPT module from cache (interface): " <> Text.pack (fromOsPath ifaceFile)) do
+    -- With lazy bytecode, the linker loads the bytecode when a splice needs it,
+    -- so this reads the interface alone.
+    loadHmi = do
+      logTimed log ("Loading HPT module from cache: " <> Text.pack (fromOsPath ifaceFile)) do
         hm_iface <- loadIface
         !hm_details <- initModDetails hsc_env hm_iface
-        let hmi = HomeModInfo {
-          hm_iface,
-          hm_linkable = HomeModLinkable {homeMod_object = Nothing, homeMod_bytecode = Nothing},
-          hm_details
-        }
-        addHomeModInfoToHpt hmi hpt
-        pure hmi
-
-    loadHmiFull HomeModInfo {hm_iface, hm_details} = do
-      logTimed log ("Loading HPT module from cache (BCO): " <> Text.pack (fromOsPath ifaceFile)) do
         homeMod_bytecode <-
           if featureOn FeatureLazyByteCode settings
 #if defined(LINKABLES)
@@ -261,12 +250,12 @@ loadCachedDep log settings interp hsc_env name ifaceFile mod_load_state =
 #endif
           else loadCachedByteCode hsc_env (fromOsPath ifaceFile) hm_iface hm_details
         let hm_iface' = (if featureOn FeatureLazyByteCode settings then id else setExtraDecls Nothing) hm_iface
-        let hmi' = HomeModInfo {
+        let hmi = HomeModInfo {
           hm_iface = hm_iface',
           hm_linkable = HomeModLinkable {homeMod_object = Nothing, homeMod_bytecode},
           hm_details
         }
-        addHomeModInfoToHpt hmi' hpt
+        addHomeModInfoToHpt hmi hpt
 
     -- @readIface@ needs the dflags only for platform/ways, so we don't need the unit dflags
     loadIface =
@@ -407,9 +396,8 @@ loadCachedDeps log interp (state0, hsc_env0) (CachedDeps deps) =
     loadActiveUnit hsc_env state mods =
       flip execStateT state do
         mod_plans <- traverse (prepareDep hsc_env) mods
-        liftIO $ for_ mod_plans \ (name, iface, mod_load_state) -> do
-          mod_load_state' <- loadCachedDep log state.settings interp hsc_env name iface mod_load_state
-          loadCachedDep log state.settings interp hsc_env name iface mod_load_state'
+        liftIO $ for_ mod_plans \ (name, iface, mod_load_state) ->
+          loadCachedDep log state.settings interp hsc_env name iface mod_load_state
 
     prepareDep hsc_env CachedDep {name = JsonFs name, package = JsonFs uid} = do
       mod_load_state <- prepareHmiLoader (hsc_HPT hsc_env) name
