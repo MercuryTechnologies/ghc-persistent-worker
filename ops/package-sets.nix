@@ -78,6 +78,8 @@
     (overrides_mwb_flag flags)
   ];
 
+  noOptimization = {ghcOption, ...}: allPackages (ghcOption "-O0");
+
   defaultEnv = extra: {
     hls.enable = lib.mkForce false;
     package-set.extends = "mercury-ghc9101";
@@ -117,11 +119,16 @@ in {
     ghci.args = ["-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DLINKABLES" "-DGBC" "-DOSPATH_PKGDB"];
   };
 
+  envs.min-ghc910 = latestEnv [noOptimization] // {
+    localPackage = api: pkg: api.minimal (api.notest pkg);
+    expose.scoped = true;
+  };
+
   envs.min-ghc914 = latestEnv [] // {
     localPackage = api: pkg: api.minimal (api.notest pkg);
     expose.scoped = true;
     package-set.extends = "mercury-ghc9141";
-    overrides = commonOverrides ["unit-index" "downsweep-cache" "linkables" "gbc"] ++ [ipeOverrides];
+    overrides = commonOverrides ["unit-index" "downsweep-cache" "linkables" "gbc"] ++ [ipeOverrides noOptimization];
     ghci.args = ["-DUNIT_INDEX" "-DDOWNSWEEP_CACHE" "-DLINKABLES" "-DGBC" "-DOSPATH_PKGDB"];
   };
 
