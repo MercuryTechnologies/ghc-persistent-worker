@@ -114,6 +114,7 @@ library
                       Internal.Env
                       Internal.Error
                       Internal.Evaluation
+                      Internal.Evaluation.Hpt
                       Internal.Evaluation.Result
                       Internal.Evaluation.Run
                       Internal.Executor.Evaluation
