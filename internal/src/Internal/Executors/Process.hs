@@ -17,7 +17,7 @@ import Types.Api (Event (..), ExecutorId)
 import Types.Either (leftA)
 import Types.Executor.Protocol (ExecutorEvent (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError (..), ExecutorState (..))
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError (..), ManagedExecutor (..))
 import Types.Settings (Settings (..))
 
 -- | Wrap RTS options in @+RTS ... -RTS@, or nothing if there are none.
@@ -75,12 +75,12 @@ spawnExecutorWith exe settings socket use = do
       ++
       rtsArgs settings.executorRts
 
-isRunning :: ExecutorState -> IO Bool
+isRunning :: ManagedExecutor -> IO Bool
 isRunning executor =
   isNothing <$> getExitCode executor.executor.process
 
 -- | Cancel the executor thread, which terminates the process, and remove its socket.
-stopExecutor :: ExecutorState -> IO ()
+stopExecutor :: ManagedExecutor -> IO ()
 stopExecutor executor = do
   cancel executor.thread
   removePathForcibly executor.executor.socket

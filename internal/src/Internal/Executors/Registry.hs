@@ -1,5 +1,5 @@
 -- | The state the worker keeps for its executors: one 'ExecutorRegistry' for its whole life,
--- holding an 'ExecutorState' for each running executor.
+-- holding an 'ManagedExecutor' for each running executor.
 module Internal.Executors.Registry where
 
 import Control.Concurrent.Async (Async)
@@ -37,8 +37,8 @@ displayExecutorProcessError = \case
   Cancelled -> "Executor watcher thread was cancelled"
 
 -- | Resources and state for an executor.
-data ExecutorState =
-  ExecutorState {
+data ManagedExecutor =
+  ManagedExecutor {
     executor :: ExecutorProcess,
     thread :: Async (),
     -- | Last reported memory usage.
@@ -53,7 +53,7 @@ data ExecutorRegistry =
   ExecutorRegistry {
     tempDir :: OsPath,
     nextId :: Int,
-    executors :: Map ExecutorId ExecutorState
+    executors :: Map ExecutorId ManagedExecutor
   }
   deriving stock (Generic)
 

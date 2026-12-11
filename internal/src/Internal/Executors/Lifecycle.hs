@@ -18,7 +18,7 @@ import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
 import Types.Executor.Protocol (EvaluationResult, ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ExecutorState (..), displayExecutorProcessError)
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError)
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
@@ -45,7 +45,7 @@ spawnExecutor ExecutorRegistry {tempDir} settings run executorId = do
 -- | Look up or spawn an executor, replacing an existing one unless @canReuse@ returns 'True'.
 --
 -- A new process must become ready within the timeout interval, otherwise it is terminated and an error is thrown.
-acquireExecutor :: (ExecutorState -> IO Bool) -> ExecutorsEnv -> ExecutorId -> IO ExecutorState
+acquireExecutor :: (ManagedExecutor -> IO Bool) -> ExecutorsEnv -> ExecutorId -> IO ManagedExecutor
 acquireExecutor canReuse env executorId =
   modifyMVar env.executors \ executors ->
     maybe (spawn executors) (reuse executors) (lookupExecutor executorId executors)
@@ -65,7 +65,7 @@ acquireExecutor canReuse env executorId =
         Just (Left err) ->
           throwText (displayExecutorProcessError err)
         Just (Right executor) -> do
-          let state = ExecutorState {executor, thread, memory = memoryUsageZero}
+          let state = ManagedExecutor {executor, thread, memory = memoryUsageZero}
           pure (executors & executorLens executorId ?~ state, state)
 
     startupTimeout = 4
@@ -74,7 +74,7 @@ acquireExecutor canReuse env executorId =
 --
 -- If the registered executor is not the failed one, another task has replaced it already, so it is kept if it is
 -- running, since stopping it would kill that task's evaluations.
-respawnExecutor :: ExecutorsEnv -> ExecutorId -> ExecutorState -> IO ExecutorState
+respawnExecutor :: ExecutorsEnv -> ExecutorId -> ManagedExecutor -> IO ManagedExecutor
 respawnExecutor env executorId failed =
   acquireExecutor reusable env executorId
   where
