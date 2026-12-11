@@ -29,6 +29,7 @@ module Internal.State.UnitIndex where
 #if defined(UNIT_INDEX)
 
 import Control.Concurrent.MVar
+import Control.Exception (evaluate)
 import Control.Monad.IO.Class (MonadIO (..))
 import qualified Data.List.NonEmpty as NonEmpty
 import qualified Data.Map.Strict as Map
@@ -170,10 +171,14 @@ readDatabasesShared ::
   UnitId ->
   UnitConfig ->
   IO [UnitDatabase UnitId]
-readDatabasesShared ref logger _ cfg =
+readDatabasesShared ref logger _ cfg = do
+  conf_refs <- getUnitDbRefs cfg
+  confs <- catMaybes <$> mapM (resolveUnitDatabase cfg) conf_refs
+  -- GHC keeps each -package-db path as a lazy 'OsPath' conversion of the flag's 'String'. Force the paths
+  -- here, on this unit's own thread, before taking the lock: otherwise the map lookups below force them,
+  -- serialising all units on the conversion.
+  mapM_ evaluate confs
   modifyMVar ref \ state -> do
-    conf_refs <- getUnitDbRefs cfg
-    confs <- catMaybes <$> mapM (resolveUnitDatabase cfg) conf_refs
     let
       loadDb :: Map OsPath (UnitDatabase UnitId) -> OsPath -> IO (Map OsPath (UnitDatabase UnitId), UnitDatabase UnitId)
       loadDb z path =
