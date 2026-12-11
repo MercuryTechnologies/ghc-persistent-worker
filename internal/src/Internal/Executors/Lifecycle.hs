@@ -18,13 +18,7 @@ import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
 import Types.Executor.Protocol (EvaluationResult, ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.State (
-  ExecutorProcess (..),
-  ExecutorProcessError,
-  ExecutorState (..),
-  ExecutorsState (..),
-  displayExecutorProcessError,
-  )
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ExecutorState (..), displayExecutorProcessError)
 import Types.Settings (Settings (..))
 import Types.Text (showText)
 
@@ -37,12 +31,12 @@ executorSocketName executorId =
 -- | Launch a new executor with the given settings, without waiting for it to become ready.
 -- The executor is watched with the given callback in the returned task, see 'spawnExecutorWith'.
 spawnExecutor ::
-  ExecutorsState ->
+  ExecutorRegistry ->
   Settings ->
   (ExecutorProcess -> IO ()) ->
   ExecutorId ->
   IO (Async (), MVar (Either ExecutorProcessError ExecutorProcess))
-spawnExecutor ExecutorsState {tempDir} settings run executorId = do
+spawnExecutor ExecutorRegistry {tempDir} settings run executorId = do
   self <- getExecutablePath
   spawnExecutorWith self settings socket run
   where

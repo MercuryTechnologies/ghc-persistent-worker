@@ -122,7 +122,7 @@ library
                       Internal.Executors.Process
                       Internal.Executors.Env
                       Internal.Executors.Lifecycle
-                      Internal.Executors.State
+                      Internal.Executors.Registry
                       Internal.Json
                       Internal.Log
                       Internal.Log.Diagnostic

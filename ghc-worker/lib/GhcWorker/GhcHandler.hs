@@ -30,7 +30,7 @@ import Types.Args (Args (..))
 import qualified Types.BuckArgs
 import Types.BuckArgs (BuckArgs, IsInterpreted (..), Mode (..), parseBuckArgs, toGhcArgs)
 import Types.Env (Env (..))
-import Internal.Executors.State (ExecutorsState)
+import Internal.Executors.Registry (ExecutorRegistry)
 import Types.Grpc (RequestArgs (..))
 import Types.Log (Logger (..), TraceId, defaultLogConfig, newConfiguredLog)
 import Types.Settings (Settings (..))
@@ -60,7 +60,7 @@ compileAndReadAbiHash compile args target = do
 dispatch ::
   Events ->
   Env ->
-  MVar ExecutorsState ->
+  MVar ExecutorRegistry ->
   RequestId ->
   BuckArgs ->
   IO (Int32, Maybe TargetSpec)
@@ -129,7 +129,7 @@ processResult logger stateVar result = do
 -- Afterwards, extracts the log messages that GHC wrote to 'Log' and returns them with the exit code.
 ghcHandler ::
   MVar WorkerState ->
-  MVar ExecutorsState ->
+  MVar ExecutorRegistry ->
   Maybe TraceId ->
   InstrumentedHandler
 ghcHandler state executors traceId =

@@ -1,6 +1,6 @@
--- | The state the worker keeps for its executors: one 'ExecutorsState' for its whole life,
+-- | The state the worker keeps for its executors: one 'ExecutorRegistry' for its whole life,
 -- holding an 'ExecutorState' for each running executor.
-module Internal.Executors.State where
+module Internal.Executors.Registry where
 
 import Control.Concurrent.Async (Async)
 import Data.Map (Map)
@@ -49,17 +49,17 @@ data ExecutorState =
   deriving stock (Generic)
 
 -- | State for executor management in the main worker process.
-data ExecutorsState =
-  ExecutorsState {
+data ExecutorRegistry =
+  ExecutorRegistry {
     tempDir :: OsPath,
     nextId :: Int,
     executors :: Map ExecutorId ExecutorState
   }
   deriving stock (Generic)
 
-newExecutorsState :: OsPath -> ExecutorsState
-newExecutorsState tempDir =
-  ExecutorsState {
+newExecutorRegistry :: OsPath -> ExecutorRegistry
+newExecutorRegistry tempDir =
+  ExecutorRegistry {
     tempDir,
     nextId = 0,
     executors = []

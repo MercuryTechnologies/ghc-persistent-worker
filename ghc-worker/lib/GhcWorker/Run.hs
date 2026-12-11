@@ -16,7 +16,7 @@ import GhcWorker.Grpc (ghcMethods)
 import GhcWorker.Instrumentation (WorkerStatus (..), toGrpcHandler)
 import GhcWorker.Orchestration (runCentralGhcSpawned)
 import Internal.Executor.Run (runExecutor)
-import Internal.State (newState, withExecutorsState)
+import Internal.State (newState, withExecutorRegistry)
 import Network.GRPC.Server.Protobuf (ProtobufMethodsOf)
 import Network.GRPC.Server.StreamType (Methods)
 import Options.Applicative (
@@ -42,6 +42,7 @@ import Options.Applicative (
 import System.IO (BufferMode (..), hSetBuffering, stderr, stdout)
 import System.OsPath.Extra (OsPath, fromOsPath, toOsPath)
 import Types.Either (leftA)
+import Internal.Executors.Registry (ExecutorRegistry)
 import Types.FeatureFlags (Feature (..), parseFeatureFlag)
 import Types.Log (LogConfig (..), LogLevel (..), TraceId (..), defaultLogLevel, parseLogLevel)
 import Types.Orchestration (ServerSocketPath (..), serverSocketFromPath)
@@ -54,7 +55,6 @@ import Types.Settings (
   setFeature,
   )
 import Types.State (WorkerState (..))
-import Internal.Executors.State (ExecutorsState)
 
 -- | Global options for the worker, passed when the process is started, in contrast to request options stored in
 -- 'BuckArgs'.
@@ -176,7 +176,7 @@ execModeParserInfo =
 createMethods ::
   Settings ->
   MVar WorkerState ->
-  MVar ExecutorsState ->
+  MVar ExecutorRegistry ->
   MVar WorkerStatus ->
   Maybe TraceId ->
   IO (Methods IO (ProtobufMethodsOf Worker))
@@ -190,7 +190,7 @@ createMethods settings state executors status traceId = do
 -- | Main function for running the default persistent worker using the provided server socket path and CLI options.
 runCommandWorker :: CliOptions -> IO ()
 runCommandWorker CliOptions {serve, settings} = do
-  withExecutorsState \ executors -> do
+  withExecutorRegistry \ executors -> do
     state <- newState settings
     status <- newMVar WorkerStatus {active = 0, nextRequestId = 0}
     methods <- createMethods settings state executors status traceId

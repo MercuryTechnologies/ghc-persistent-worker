@@ -17,7 +17,7 @@ import Types.Api (Event (..), ExecutorId)
 import Types.Either (leftA)
 import Types.Executor.Protocol (ExecutorEvent (..))
 import Types.Executor.Transport (ExecutorTransport (..))
-import Internal.Executors.State (ExecutorProcess (..), ExecutorProcessError (..), ExecutorState (..))
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError (..), ExecutorState (..))
 import Types.Settings (Settings (..))
 
 -- | Wrap RTS options in @+RTS ... -RTS@, or nothing if there are none.

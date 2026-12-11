@@ -11,7 +11,7 @@ import GHC (Ghc, HscEnv)
 import GHC.Driver.Monad (modifySessionM, withSession)
 import GHC.Unit.Home.Graph (unitEnv_new)
 import Internal.Cache.Bytecode (evictBcoCache)
-import Internal.Executors.State (ExecutorsState, newExecutorsState)
+import Internal.Executors.Registry (ExecutorRegistry, newExecutorRegistry)
 import qualified Internal.State.Make as Make
 import Internal.State.UnitIndex (newUnitIndex)
 import System.Environment (lookupEnv)
@@ -48,14 +48,14 @@ newState settings = do
     }
   }
 
-withExecutorsState ::
+withExecutorRegistry ::
   MonadIO m =>
   MonadMask m =>
-  (MVar ExecutorsState -> m a) ->
+  (MVar ExecutorRegistry -> m a) ->
   m a
-withExecutorsState use =
+withExecutorRegistry use =
   withSystemTempDirectory "ghc-worker" \ tempDir -> do
-    state <- liftIO $ newMVar $ newExecutorsState (toOsPath tempDir)
+    state <- liftIO $ newMVar $ newExecutorRegistry (toOsPath tempDir)
     use state
 
 modifyMakeState :: MVar WorkerState -> (MakeState -> IO (MakeState, a)) -> IO a

@@ -6,7 +6,7 @@ import Control.Lens (Lens', at, (^.))
 import Data.Generics.Labels ()
 import Types.Api (Event, ExecutorId (..))
 import Types.Executor.Transport (ExecutorTransport)
-import Internal.Executors.State (ExecutorState (..), ExecutorsState)
+import Internal.Executors.Registry (ExecutorState (..), ExecutorRegistry)
 import Types.Log (Logger)
 import Types.State (WorkerState (..))
 
@@ -14,20 +14,20 @@ import Types.State (WorkerState (..))
 data ExecutorsEnv =
   ExecutorsEnv {
     worker :: MVar WorkerState,
-    executors :: MVar ExecutorsState,
+    executors :: MVar ExecutorRegistry,
     publishEvent :: Event -> IO (),
     transport :: ExecutorTransport,
     logger :: Logger
   }
 
-executorLens :: ExecutorId -> Lens' ExecutorsState (Maybe ExecutorState)
+executorLens :: ExecutorId -> Lens' ExecutorRegistry (Maybe ExecutorState)
 executorLens executorId =
   #executors . at executorId
 
-lookupExecutor :: ExecutorId -> ExecutorsState -> Maybe ExecutorState
+lookupExecutor :: ExecutorId -> ExecutorRegistry -> Maybe ExecutorState
 lookupExecutor executorId state =
   state ^. executorLens executorId
 
-lookupExecutorMVar :: ExecutorId -> MVar ExecutorsState -> IO (Maybe ExecutorState)
+lookupExecutorMVar :: ExecutorId -> MVar ExecutorRegistry -> IO (Maybe ExecutorState)
 lookupExecutorMVar executorId stateVar =
   withMVar stateVar (pure . lookupExecutor executorId)

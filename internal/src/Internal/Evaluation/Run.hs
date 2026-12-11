@@ -33,7 +33,7 @@ import Types.Executor.Protocol (
   displayExecutorsError,
   )
 import Types.Executor.Transport (ExecutorTransport)
-import Internal.Executors.State (ExecutorsState)
+import Internal.Executors.Registry (ExecutorRegistry)
 import Types.Log (Logger (..))
 import Types.Target (TargetSpec (..))
 
@@ -97,7 +97,7 @@ executorReport logger = \case
 evaluateModule ::
   Events ->
   Env ->
-  MVar ExecutorsState ->
+  MVar ExecutorRegistry ->
   ExecutorTransport ->
   RequestId ->
   EvaluationArgs ->
