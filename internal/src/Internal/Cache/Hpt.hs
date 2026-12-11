@@ -3,7 +3,7 @@
 module Internal.Cache.Hpt where
 
 import Control.Concurrent (MVar, newEmptyMVar, putMVar, readMVar)
-import Control.Monad (foldM)
+import Control.Monad (foldM, unless)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.State.Strict (StateT (..), execStateT, get, put)
 import Data.Foldable (for_, toList)
@@ -227,7 +227,13 @@ loadCachedDep ::
 loadCachedDep log settings interp hsc_env name ifaceFile mod_load_state =
   case mod_load_state of
     Loaded -> pure ()
-    Waiting lock -> readMVar lock
+    -- Another session claimed the module and loaded it into its own HPT. That
+    -- HPT only reaches the worker state when the other session stores it, so
+    -- a session restored in between doesn't have the module yet: load it here.
+    Waiting lock -> do
+      readMVar lock
+      present <- isJust <$> lookupHpt hpt name
+      unless present loadHmi
     Request lock -> loadHmi >> putMVar lock ()
   where
     -- With lazy bytecode, the linker loads the bytecode when a splice needs it,
