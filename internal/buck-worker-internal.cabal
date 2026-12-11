@@ -96,6 +96,7 @@ library
                       Internal.DynFlags
                       Internal.DynFlags.Options
                       Internal.DynFlags.Parse
+                      Internal.DynFlags.PkgDbPrepass
                       Internal.DynFlags.Update
                       Internal.Env
                       Internal.Error

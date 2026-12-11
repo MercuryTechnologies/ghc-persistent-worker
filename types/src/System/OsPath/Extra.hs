@@ -8,12 +8,16 @@ module System.OsPath.Extra
   , toOsPath
   , encodeUtf
   , decodeUtf
+  , fromUtf8Bytes
   , module OsPathReexport
   ) where
 
 import Control.Exception (Exception, SomeException, throw)
 import Control.Monad.Catch (MonadThrow, throwM)
 import Data.Aeson (FromJSON (..), FromJSONKey, ToJSON (..), ToJSONKey, Value (..), withText)
+import Data.ByteString (ByteString)
+import qualified Data.ByteString.Short as ShortByteString
+import System.OsString.Internal.Types (OsString (..), PosixString (..))
 import qualified Data.Text as T
 import qualified Data.Text as Text
 import Data.Text (Text)
@@ -42,6 +46,12 @@ pathText = Text.pack . fromOsPath
 -- and the exception provides the filepath as context.
 toOsPath :: String -> OsPath
 toOsPath = either throw id . encodeUtf
+
+-- | An 'OsPath' from a path's UTF-8 bytes, without decoding them.
+-- On POSIX an 'OsPath' is its bytes, so this is a copy, and it equals
+-- @toOsPath@ of the decoded 'String'.
+fromUtf8Bytes :: ByteString -> OsPath
+fromUtf8Bytes = OsString . PosixString . ShortByteString.toShort
 
 -- | Like 'encodeUtf' but provides the filepath in exceptions
 encodeUtf :: MonadThrow m => String -> m OsPath

@@ -18,6 +18,7 @@ import Control.Monad.Trans.State.Strict (StateT (..), get, modify, modifyM)
 import Data.Aeson (eitherDecodeFileStrict')
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
 import Data.Coerce (coerce)
 import Data.Foldable (fold, traverse_)
 import Data.List.NonEmpty (NonEmpty)
@@ -51,6 +52,7 @@ import Internal.Compat.GHC914 (externalUnitNodes, levelledEdges, levelledExterna
 import Internal.Compat.UnitIndex (initUnits)
 import Internal.DynFlags (buckLocation, parseFlags, setupPath)
 import Internal.DynFlags.Parse (parseDynFlags)
+import Internal.DynFlags.PkgDbPrepass (applyPackageDbFlags, splitPackageDbFlags)
 import Internal.Error (eitherMessages, unknownErrors)
 import Internal.Log (logDebugD, logTimed, logTimedD)
 import Internal.State (updateMakeState)
@@ -271,9 +273,19 @@ readParseGHCArgs parseFast hsc_env0 dflags0 args_file
     -- by ensureNoPositionalArgs, but this needs to be adjusted with client implementation.
     either (throwErrors . fmap GhcDriverMessage) pure (fst <$> parseDynFlags dflags0 args)
   | otherwise = do
-    args <- readFile (fromOsPath args_file)
-    (dflags1, _, _, _) <- parseFlags dflags0 hsc_env0.hsc_logger (buckLocation <$> lines args)
-    pure dflags1
+    args <- BS.readFile (fromOsPath args_file)
+    let lines' = BS8.lines args
+    -- Most of a unit's arguments are usually package databases. Keep them
+    -- away from GHC's parser if they can all be recognised, and parse
+    -- everything as before otherwise.
+    case splitPackageDbFlags lines' of
+      Just (dbs, rest) -> applyPackageDbFlags dbs <$> parse rest
+      Nothing -> parse lines'
+  where
+    parse lines' = do
+      (dflags1, _, _, _) <-
+        parseFlags dflags0 hsc_env0.hsc_logger (buckLocation . Text.unpack . decodeUtf8 <$> lines')
+      pure dflags1
 
 loadCachedModules ::
   Bool ->
