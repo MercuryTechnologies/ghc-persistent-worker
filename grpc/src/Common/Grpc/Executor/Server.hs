@@ -29,6 +29,7 @@ undecodableRequest :: Text -> EvaluationResult
 undecodableRequest err =
   EvaluationResult {
     logMessages = [],
+    failure = Just (InvalidTask message),
     report = executorErrorReport (InvalidTask message)
   }
   where

@@ -60,6 +60,8 @@ data EvaluationResult =
   EvaluationResult {
     -- | Messages the handler sent to the logger.
     logMessages :: [Text],
+    -- | The reason the task couldn't be started, if any, which is also reflected in the report.
+    failure :: Maybe ExecutorError,
     report :: EvalReport
   }
   deriving stock (Show, Generic)

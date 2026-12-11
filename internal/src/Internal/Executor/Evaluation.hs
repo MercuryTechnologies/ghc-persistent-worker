@@ -22,7 +22,11 @@ import Types.Text (showText)
 evaluationResult :: [Text] -> Either ExecutorError EvalReport -> IO EvaluationResult
 evaluationResult logMessages result = do
   maxMemory <- maxMemoryUsage
-  pure EvaluationResult {logMessages, report = report {maxMemory}}
+  pure EvaluationResult {
+    logMessages,
+    failure = either Just (const Nothing) result,
+    report = report {maxMemory}
+  }
   where
     report = either executorErrorReport id result
 
