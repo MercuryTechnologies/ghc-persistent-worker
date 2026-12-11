@@ -7,12 +7,16 @@ import GHC.Generics (Generic)
 import Types.Api (ExecutorStatus, RequestId)
 import Types.Evaluation.Args (EvaluationArgs)
 import Types.Evaluation.Report (EvalReport, evalAborted)
+import Types.Evaluation.Gbc (GbcEvaluation)
 import Types.Text (showText)
 
 -- | What an executor is asked to do.
 data ExecutorTask =
   -- | Evaluate an expression by loading its dependencies into the executor's home package table.
   EvaluateHpt EvaluationArgs
+  |
+  -- | Load precompiled bytecode sent by the worker and run an entry point.
+  EvaluateGbc GbcEvaluation
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
 

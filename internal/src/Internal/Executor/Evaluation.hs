@@ -73,3 +73,4 @@ evaluateTask state = \case
   EvaluateHpt task ->
     evaluateWithLogger task \ logger ->
       Right <$> evaluateInHpt Env {log = logger, state, args = task.args} task
+  EvaluateGbc _ -> executorError (Unsupported "Evaluating a bytecode plan requires the plan session")
