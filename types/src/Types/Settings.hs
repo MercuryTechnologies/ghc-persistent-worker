@@ -39,10 +39,10 @@ settingsWithFeatures features =
     executorRts = defaultExecutorRts
   }
 
--- | RTS options for executors: none, so an executor runs with the options the worker is
--- compiled with.
+-- | The nursery of an executor needs to be much smaller than the compiled-in default of the
+-- worker, and it doesn't benefit from all capabilities.
 defaultExecutorRts :: [String]
-defaultExecutorRts = []
+defaultExecutorRts = ["-N2", "-A16M"]
 
 defaultSettings :: Settings
 defaultSettings =

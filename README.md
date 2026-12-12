@@ -198,11 +198,11 @@ Two settings are not features:
   the least recently used of those loaded lazily are unloaded while there are more. It only
   has an effect with `lazy-byte-code`.
 
-* `--executor-rts OPTS`, none by default
+* `--executor-rts OPTS`, `-N2 -A16M` by default
 
   The RTS options, separated by spaces, that each executor of the evaluation mode starts
-  with. An executor runs the worker's own executable, so without options it gets the ones
-  the worker is compiled with.
+  with. An executor runs the worker's own executable, so `--executor-rts ''` gives it the
+  options the worker is compiled with.
 
 Log levels
 ----------
