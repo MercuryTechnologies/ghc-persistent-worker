@@ -10,10 +10,10 @@ import Types.State (WorkerState)
 #if defined(LINKABLES)
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (modifyMVar, modifyMVar_)
+import Control.Concurrent (modifyMVar, modifyMVar_, readMVar)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Maybe (MaybeT (..))
-import Data.Foldable (traverse_)
+import Data.Foldable (for_)
 import GHC (Module)
 import GHC.Driver.Env (hscInterp)
 import GHC.Driver.Env.Types (HscEnv (..))
@@ -27,11 +27,12 @@ import GHC.Unit (moduleUnitId)
 import GHC.Unit.Finder.Types (InstalledFindResult (..))
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
-import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt)
+import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt, lookupHptByModule)
 import GHC.Unit.Module.Location (ModLocation)
 import GHC.Unit.Module.ModIface (mi_module)
 import GHC.Unit.Types (toUnitId)
 import GHC.Utils.Outputable (parens, ppr, (<+>))
+import Internal.AbiHash (ifaceModHash)
 import Internal.Cache.Bytecode (touchBcoCache)
 import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
 import Internal.Compat.Gbc (
@@ -76,9 +77,10 @@ requireLocation hsc_env module_ = \case
 -- Otherwise, add the bytecode to the HPT in the state and return it.
 -- HPTs are stored in 'IORef's, so the bytecode will be available to other compile tasks immediately.
 --
--- TODO possible race: when two splices are linked concurrently, and both enter @addLazyByteCode@ with @Nothing@, we'll
--- probably compile bytecode twice.
--- Maybe just look it up in the HUG inside of @modifyMVar@ once more.
+-- Loading and compiling happen outside the state's lock: they can take long, and every
+-- compile task needs the state meanwhile. Only the insert takes the lock. It looks the module
+-- up in the HPT once more and adds the bytecode only to the same interface, and only if that
+-- entry has no bytecode yet, so it never replaces a module compiled meanwhile.
 lazyLoadByteCode ::
   Logger ->
   MVar WorkerState ->
@@ -87,13 +89,13 @@ lazyLoadByteCode ::
   IO (Maybe HomeByteCode)
 lazyLoadByteCode logger stateVar hsc_env hmi = do
   logger.debugD ("Loading lazy bytecode for " <+> ppr module_)
-  modifyMVar stateVar \ state ->
-    maybe (state, Nothing) (fmap Just) <$> runMaybeT (withState state)
+  state0 <- readMVar stateVar
+  runMaybeT (load state0) >>= traverse \ bytecode ->
+    modifyMVar stateVar \ state -> insertBytecode state bytecode
   where
-    withState state = do
+    load state = do
       location <- liftIO $ findLocation state.make.hug
-      bytecode <- MaybeT (fromFile state location) <|> fromCore location
-      liftIO $ insertBytecode state bytecode
+      MaybeT (fromFile state location) <|> fromCore location
 
     fromFile state location =
       whenFeature FeatureGbc state.settings do
@@ -114,13 +116,25 @@ lazyLoadByteCode logger stateVar hsc_env hmi = do
       requireLocation hsc_env module_ result
 
     insertBytecode state bytecode = do
-      let hm_iface = hmi.hm_iface
-          new = hmi {hm_iface, hm_linkable = hmi.hm_linkable {homeMod_bytecode = Just bytecode}}
-          unit = moduleUnitId (mi_module hm_iface)
-      traverse_ (insertIntoHpt new) (unitEnv_lookup_maybe unit state.make.hug)
+      let unit = moduleUnitId module_
+      for_ (unitEnv_lookup_maybe unit state.make.hug) \ hue ->
+        insertIntoHpt bytecode (homeUnitEnv_hpt hue)
       pure (state, bytecode)
 
-    insertIntoHpt new hue = addHomeModInfoToHpt new (homeUnitEnv_hpt hue)
+    insertIntoHpt bytecode hpt =
+      lookupHptByModule hpt module_ >>= \case
+        Just current
+          | sameIface current
+          , Nothing <- current.hm_linkable.homeMod_bytecode
+          -> addHomeModInfoToHpt (withByteCode bytecode current) hpt
+          | otherwise
+          -> pure ()
+        Nothing -> addHomeModInfoToHpt (withByteCode bytecode hmi) hpt
+
+    sameIface current = ifaceModHash current.hm_iface == ifaceModHash hmi.hm_iface
+
+    withByteCode bytecode entry =
+      entry {hm_linkable = entry.hm_linkable {homeMod_bytecode = Just bytecode}}
 
     module_ = mi_module hmi.hm_iface
 

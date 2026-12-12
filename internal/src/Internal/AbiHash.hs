@@ -8,6 +8,7 @@ import GHC.Driver.Env (HscEnv (..))
 import GHC.Driver.Session (targetProfile)
 import GHC.Iface.Binary (CheckHiWay (IgnoreHiWay), TraceBinIFace (QuietBinIFace), readBinIface)
 import GHC.Unit.Module.ModIface (ModIface, mi_mod_hash)
+import GHC.Utils.Fingerprint (Fingerprint)
 import GHC.Utils.Logger (LogFlags (..), log_default_dump_context)
 import GHC.Utils.Outputable (ppr, renderWithContext)
 import System.FilePath (dropExtension)
@@ -25,17 +26,19 @@ data AbiHash =
   }
   deriving stock (Eq, Show)
 
+-- | The hash of the interface's whole ABI.
+ifaceModHash :: ModIface -> Fingerprint
+#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
+ifaceModHash = mi_mod_hash
+#else
+ifaceModHash = mi_mod_hash . mi_final_exts
+#endif
+
 showAbiHash :: HscEnv -> ModIface -> String
 showAbiHash HscEnv {hsc_dflags} iface =
-  dump hsc_dflags hash
+  dump hsc_dflags (ifaceModHash iface)
   where
     dump dflags = renderWithContext (log_default_dump_context (initLogFlags dflags)) . ppr
-
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
-    hash = mi_mod_hash iface
-#else
-    hash = mi_mod_hash (mi_final_exts iface)
-#endif
 
 readAbiHash ::
   MonadIO m =>
