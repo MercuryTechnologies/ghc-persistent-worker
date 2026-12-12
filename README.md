@@ -190,13 +190,19 @@ The features are `Feature` in `Types.FeatureFlags`, and the settings that hold t
   Updates the worker's module graph incrementally when units are added, instead of
   rebuilding it from all of its nodes.
 
-One setting is not a feature:
+Two settings are not features:
 
 * `--max-bytecode NUM[k|M|G]`, no limit by default
 
   Limits the number of bytecode objects in the loader state. At the end of each compile job,
   the least recently used of those loaded lazily are unloaded while there are more. It only
   has an effect with `lazy-byte-code`.
+
+* `--executor-rts OPTS`, none by default
+
+  The RTS options, separated by spaces, that each executor of the evaluation mode starts
+  with. An executor runs the worker's own executable, so without options it gets the ones
+  the worker is compiled with.
 
 Log levels
 ----------

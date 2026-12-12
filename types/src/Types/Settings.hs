@@ -23,7 +23,9 @@ data Settings =
     -- job once the tracked total exceeds this limit. 'Nothing' disables unloading entirely.
     lazyByteCodeCacheLimit :: Maybe Int,
     -- | Log levels.
-    logConfig :: LogConfig
+    logConfig :: LogConfig,
+    -- | RTS options passed to persistent executor subprocesses spawned by the worker's eval mode.
+    executorRts :: [String]
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
@@ -33,8 +35,14 @@ settingsWithFeatures features =
   Settings {
     features,
     lazyByteCodeCacheLimit = Nothing,
-    logConfig = defaultLogConfig
+    logConfig = defaultLogConfig,
+    executorRts = defaultExecutorRts
   }
+
+-- | RTS options for executors: none, so an executor runs with the options the worker is
+-- compiled with.
+defaultExecutorRts :: [String]
+defaultExecutorRts = []
 
 defaultSettings :: Settings
 defaultSettings =
