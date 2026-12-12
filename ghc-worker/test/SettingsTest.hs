@@ -33,7 +33,8 @@ cliNames =
     ("instrument", FeatureInstrument),
     ("lazy-byte-code", FeatureLazyByteCode),
     ("incr-mod-graph", FeatureIncrModGraph),
-    ("gbc", FeatureGbc)
+    ("gbc", FeatureGbc),
+    ("concurrent-lazy-byte-code", FeatureConcurrentLazyByteCode)
   ]
 
 -- | Each name parses to its feature, every feature has a name, and anything else is refused.

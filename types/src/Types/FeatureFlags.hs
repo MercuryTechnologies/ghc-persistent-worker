@@ -26,6 +26,9 @@ data Feature =
   |
   -- | Load bytecode from @.gbc@ artifacts when they're available.
   FeatureGbc
+  |
+  -- | Load the lazy bytecode of a link's modules on several threads.
+  FeatureConcurrentLazyByteCode
   deriving stock (Eq, Show, Ord, Enum, Bounded, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
 
@@ -41,4 +44,5 @@ parseFeatureFlag = \case
   "lazy-byte-code" -> Right FeatureLazyByteCode
   "incr-mod-graph" -> Right FeatureIncrModGraph
   "gbc" -> Right FeatureGbc
+  "concurrent-lazy-byte-code" -> Right FeatureConcurrentLazyByteCode
   flag -> Left ("Invalid feature flag: " <> flag)

@@ -5,6 +5,9 @@ module Internal.Compat.Gbc.Linkables where
 
 #if defined(LINKABLES)
 
+import Control.Concurrent.Async (replicateConcurrently_)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, readMVar)
+import Data.IORef (atomicModifyIORef', newIORef)
 import Data.Maybe (mapMaybe)
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Linker.Deps (LinkDepsOpts, ldUseByteCode, resolveLinkDeps)
@@ -26,8 +29,7 @@ import Language.Haskell.Syntax.ImpExp (IsBootInterface (NotBoot))
 
 #if defined(GBC)
 
-import Control.Monad (when)
-import Data.Foldable (traverse_)
+import Control.Monad (void, when)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import GHC.Linker.Types (LinkableUsage)
@@ -58,7 +60,9 @@ linkDepsBcoUsage :: LinkDeps -> [(Module, Maybe Int)]
 -- When restoring modules from cache, HPT entries are initialized without bytecode.
 -- When 'resolveLinkDeps' classifies a module as @needed@ for the first time, we pass it to the callback action to
 -- ensure bytecode is loaded, whether from @gbc@ files or interface Core.
+-- The callback runs on the given number of threads, one module after another on each.
 resolveHomeLinkDeps ::
+  Int ->
   (HomeModInfo -> IO HomeModInfo) ->
   HscEnv ->
   LinkDepsOpts ->
@@ -91,11 +95,11 @@ linkDepsBcoUsage deps =
       ByteCodeLinkablePartUsage {} -> True
       FileLinkablePartUsage {} -> False
 
-resolveHomeLinkDeps addByteCode hsc_env opts pls srcSpan mods = do
+resolveHomeLinkDeps threads addByteCode hsc_env opts pls srcSpan mods = do
   resolved@(_, needed, _, _) <- resolveLinkDeps opts pls srcSpan mods
   homeMods <- catMaybes <$> traverse (`lookupHugByModule` hsc_env.hsc_unit_env.ue_home_unit_graph) needed
   when (ldUseByteCode opts) do
-    traverse_ addByteCode homeMods
+    void (traverseOnThreads threads addByteCode homeMods)
   pure (resolved, homeMods)
 
 #elif defined(LINKABLES)
@@ -111,16 +115,36 @@ findExactModuleIn hsc_env hug module_ =
 linkDepsBcoUsage deps =
   fmap Just <$> mapMaybe linkableBcoUsage deps.ldAllLinkables
 
-resolveHomeLinkDeps addByteCode _ opts pls srcSpan mods = do
+resolveHomeLinkDeps threads addByteCode _ opts pls srcSpan mods = do
   (loaded, needed, neededUnits, units) <- resolveLinkDeps opts pls srcSpan mods
   needed' <-
     if ldUseByteCode opts
-    then traverse addHome needed
+    then traverseOnThreads threads addHome needed
     else pure needed
   pure ((loaded, needed', neededUnits, units), [hmi | LinkHomeModule hmi <- needed'])
   where
     addHome = \case
       LinkHomeModule hmi -> LinkHomeModule <$> addByteCode hmi
       lm -> pure lm
+
+#endif
+
+#if defined(LINKABLES)
+
+-- | 'traverse' on a fixed number of threads, which take the elements from the list as they
+-- become free. The results keep the order of the list. With one thread, this is 'traverse'.
+-- If an action throws, the other threads are cancelled and the exception is rethrown.
+traverseOnThreads :: Int -> (a -> IO b) -> [a] -> IO [b]
+traverseOnThreads n f xs
+  | n <= 1 = traverse f xs
+  | otherwise = do
+    slots <- traverse (\ x -> (x,) <$> newEmptyMVar) xs
+    queue <- newIORef slots
+    let next = atomicModifyIORef' queue \case
+          [] -> ([], Nothing)
+          y : ys -> (ys, Just y)
+        worker = next >>= maybe (pure ()) \ (x, slot) -> f x >>= putMVar slot >> worker
+    replicateConcurrently_ (min n (length xs)) worker
+    traverse (readMVar . snd) slots
 
 #endif

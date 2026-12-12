@@ -10,7 +10,7 @@ import Types.State (WorkerState)
 #if defined(LINKABLES)
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (modifyMVar, modifyMVar_, readMVar)
+import Control.Concurrent (getNumCapabilities, modifyMVar, modifyMVar_, readMVar)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Maybe (MaybeT (..))
 import Data.Foldable (for_)
@@ -47,8 +47,8 @@ import Internal.Compat.Gbc.Linkables (
 import Internal.Error (workerErrorIO)
 import Internal.State.ExtraLibs (loadUnitLibraries)
 import Types.Compat.Gbc (HomeByteCode)
-import Types.FeatureFlags (Feature (FeatureGbc))
-import Types.Settings (whenFeature)
+import Types.FeatureFlags (Feature (FeatureConcurrentLazyByteCode, FeatureGbc))
+import Types.Settings (featureOn, whenFeature)
 import Types.State (WorkerState (..))
 import Types.State.Make (MakeState (..))
 
@@ -168,6 +168,9 @@ ensureLibraries stateVar hsc_env interp homeMods =
     unitIds = [moduleUnitId (mi_module hm_iface) | HomeModInfo {hm_iface} <- homeMods]
 
 -- | Wrap the native 'resolveLinkDeps' to lazily load bytecode for all home modules that lack it.
+--
+-- With 'FeatureConcurrentLazyByteCode', the modules load on as many threads as there are
+-- capabilities. This runs under the loader lock, so every other splice waits for it.
 linkablesResolve ::
   Logger ->
   MVar WorkerState ->
@@ -178,7 +181,13 @@ linkablesResolve ::
   [Module] ->
   IO ResolvedLinkDeps
 linkablesResolve logger stateVar hsc_env opts pls srcSpan mods = do
-  (resolved, homeMods) <- resolveHomeLinkDeps (addLazyByteCode logger stateVar hsc_env) hsc_env opts pls srcSpan mods
+  state <- readMVar stateVar
+  threads <-
+    if featureOn FeatureConcurrentLazyByteCode state.settings
+    then getNumCapabilities
+    else pure 1
+  (resolved, homeMods) <-
+    resolveHomeLinkDeps threads (addLazyByteCode logger stateVar hsc_env) hsc_env opts pls srcSpan mods
   ensureLibraries stateVar hsc_env (hscInterp hsc_env) homeMods
   pure resolved
 

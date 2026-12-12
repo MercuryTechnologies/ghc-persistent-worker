@@ -185,6 +185,11 @@ The features are `Feature` in `Types.FeatureFlags`, and the settings that hold t
   Keeps a restored module's Core in its interface, and compiles it to bytecode only when a
   splice or a test needs it. Turning it on in a build without `-flinkables` is an error.
 
+* `concurrent-lazy-byte-code`, off by default
+
+  Loads the bytecode that a link needs on as many threads as the worker has capabilities,
+  instead of one module after another. It only has an effect with `lazy-byte-code`.
+
 * `incr-mod-graph`, on by default
 
   Updates the worker's module graph incrementally when units are added, instead of
