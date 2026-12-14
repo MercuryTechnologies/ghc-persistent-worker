@@ -22,6 +22,7 @@ import GhcServer.Data.BuildEnv (BuildEnv (..))
 import GhcServer.Data.Unit (Unit (..))
 import Internal.Compile.Make (ensureSummary, readFixedNodeFlags)
 import Internal.Session (withGhcMakeModule)
+import Internal.State (stateHooksNoop)
 import Prelude hiding (log)
 import Test.Data.Scheduler (TaskResult (..))
 import Types.Api (RequestId)
@@ -59,7 +60,7 @@ executeModuleTask buildEnv ext unit modName _requestId = do
   (outcome, captured) <- withModuleSession buildEnv unit modName (Just "execute") cachedDeps \ logger env target -> do
     logger.debug ("Executing " <> Text.pack (moduleNameString modName) <> " in-place")
     runGhcCatchingExceptions do
-      withGhcMakeModule Interpreted target env \ _targetSpec -> do
+      withGhcMakeModule stateHooksNoop Interpreted target env \ _targetSpec -> do
         hsc_env <- getSession
         fixedNodeFlags <- liftIO (readFixedNodeFlags env)
         _ <- liftIO (ensureTopEnv hsc_env (TargetModule target) (ensureSummary logger fixedNodeFlags hsc_env (TargetModule target)))

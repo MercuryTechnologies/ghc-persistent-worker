@@ -9,8 +9,8 @@ import Control.Monad.IO.Class (liftIO)
 import Data.Coerce (coerce)
 import Data.Functor ((<&>))
 import Data.Int (Int32)
-import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Text (Text)
 import GHC (Ghc, ModIface, getSession)
 import GHC.Driver.Monad (reflectGhc, reifyGhc)
 import GhcWorker.CompileResult (CompileResult (..), usedDepFiles, writeResult)
@@ -18,12 +18,13 @@ import GhcWorker.Debug (dumpState, withGhcDebug)
 import GhcWorker.Evaluation (validateEvaluationArgs)
 import GhcWorker.Instrumentation (InstrumentedHandler (..))
 import Internal.AbiHash (AbiHash (..), showAbiHash)
+import Internal.Cache.Bytecode (evictBytecode)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
 import Internal.Evaluation.Run (dispatchEvaluation)
 import Internal.Log.Events (loggerWithEvents)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
-import Internal.State (readSettings)
+import Internal.State (StateHooks (..), stateHooksNoop, readSettings)
 import Prelude hiding (log)
 import Types.Api (Events, RequestId)
 import Types.Args (Args (..))
@@ -67,9 +68,9 @@ dispatchCompile events env args = \case
         env.log.setTarget (TargetModuleInterp target)
       else
         env.log.setTarget (TargetModule target)
-      withGhcMakeModule args.interp target env (withTarget compileHpt)
+      withGhcMakeModule evictionHooks args.interp target env (withTarget compileHpt)
     Nothing ->
-      withGhcMakeSource env (withTarget compileHpt . TargetSource)
+      withGhcMakeSource evictionHooks env (withTarget compileHpt . TargetSource)
   where
     compileHpt = compileAndReadAbiHash compileModule args
 
@@ -82,6 +83,9 @@ dispatchCompile events env args = \case
         env.log.setTarget target
         withGhcDebug env.args.settings target do
           reflectGhc (f target) session <&> fmap \ r -> (r, target)
+
+    -- Compile jobs evict bytecode in the session release hook.
+    evictionHooks = stateHooksNoop {release = evictBytecode}
 
 -- | Process a worker request based on the operational mode specified in the request arguments, either compiling a
 -- single module for 'ModeCompile' (@-c@), or computing and writing the module graph to a JSON file for 'ModeMetadata'

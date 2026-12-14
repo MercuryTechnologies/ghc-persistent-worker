@@ -6,11 +6,11 @@ module Internal.Evaluation.Staged where
 
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE, withExceptT)
+import Data.Bifunctor (bimap)
 import Data.Char (isAlphaNum, isLower)
 import Data.List.Extra (nubOrd)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
-import Data.Bifunctor (bimap)
 import qualified Data.Text as Text
 import Data.Text (Text, unpack)
 import GHC (Ghc)
@@ -18,10 +18,10 @@ import GHC.Driver.DynFlags (PackageDBFlag (..), packageDBFlags)
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Runtime.Eval (exprType, setContext)
 import GHC.Tc.Module (TcRnExprMode (..))
-import qualified GHC.Unit.Types as GHC (GenModule (..))
 import GHC.Unit (moduleName, moduleUnitId)
 import GHC.Unit.Env (HomeUnitEnv (..), UnitEnv (..))
 import GHC.Unit.Home.Graph (UnitEnvGraph (..))
+import qualified GHC.Unit.Types as GHC (GenModule (..))
 import GHC.Unit.Types (UnitId)
 import Internal.Compat.GHC914 (moduleImport)
 import Internal.Compat.PkgDb (pkgDbFilePath)
@@ -31,6 +31,7 @@ import Internal.Executors.Closure (Closure (..), resolveClosureIn)
 import Internal.Executors.Env (ExecutorsEnv (..))
 import Internal.Executors.Lifecycle (runInExecutor)
 import Internal.Session (withGhcMakeModule)
+import Internal.State (stateHooksNoop)
 import Prelude hiding (log)
 import System.OsPath.Extra (OsPath, toOsPath)
 import Types.Api (ExecutorId (..), HomeModule (..), RequestId, fromGhcModuleName, fromUnitId)
@@ -96,7 +97,7 @@ sessionResources env homeUnit target expression =
 -- Fails if the module doesn't load or the expression is unsupported.
 analyzeInSession :: Env -> EvaluationArgs -> OsPath -> ExceptT Text IO (MainType, [FilePath])
 analyzeInSession env task homeUnit =
-  ExceptT $ fromMaybe loadFailed <$> withGhcMakeModule Interpreted task.target env \ _ ->
+  ExceptT $ fromMaybe loadFailed <$> withGhcMakeModule stateHooksNoop Interpreted task.target env \ _ ->
     Just <$> runExceptT (sessionResources env homeUnit task.target task.expression)
   where
     loadFailed = Left "Loading the target module failed"

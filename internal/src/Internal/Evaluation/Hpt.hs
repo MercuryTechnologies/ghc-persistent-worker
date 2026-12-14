@@ -4,6 +4,7 @@ import Data.Text (unpack)
 import Internal.Evaluation (evaluate)
 import Internal.Evaluation.Result (TupleMode (..))
 import Internal.Session (withGhcMakeModule)
+import Internal.State (stateHooksNoop)
 import Prelude hiding (log)
 import System.OsPath (OsPath)
 import Types.Api (memoryUsageZero)
@@ -24,7 +25,7 @@ withHomeUnit args use =
 evaluateInHpt :: Env -> EvaluationArgs -> IO EvalReport
 evaluateInHpt env EvaluationArgs {target, expression} =
   withHomeUnit env.args \ homeUnit ->
-    toReport <$> withGhcMakeModule Interpreted target env (const (Just <$> run homeUnit))
+    toReport <$> withGhcMakeModule stateHooksNoop Interpreted target env (const (Just <$> run homeUnit))
   where
     toReport = \case
       Nothing ->

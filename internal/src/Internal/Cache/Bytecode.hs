@@ -22,6 +22,8 @@ import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt, lookupHpt)
 import GHC.Unit.Types (Module, isInteractiveModule, moduleName, moduleUnitId)
 import Internal.Compat.Unload (dropModules, modifyLoaderState_)
+import Types.Settings (Settings (..))
+import Types.State (WorkerState (..))
 import Types.State.BcoCache (BcoCacheEntry (..), BcoCacheState (..))
 import Types.State.Make (MakeState (..))
 
@@ -111,18 +113,30 @@ unloadEvictedList hsc_env make evicted =
 
 -- | If the tracked total size of the resident entries of 'BcoCacheState.entries' exceeds the given limit, unload the
 -- least recently used excess entries.
-evictBcoCache :: HscEnv -> Int -> MakeState -> IO MakeState
-evictBcoCache hsc_env limit make =
+evictBcoCache :: HscEnv -> MakeState -> Int -> IO MakeState
+evictBcoCache hsc_env make limit =
   unloadEvictedList hsc_env make evicted
   where
     (_, evicted) = splitEvictions limit sorted
 
     sorted = reverse (List.sortOn ((.lastAccess) . snd) (Map.toList (residentBcos make)))
 
+-- | Evict bytecode from the loader state and update the tracking cache.
+--
+-- If the limit setting is configured, evict least recently used modules.
+-- Pending eviction requests are applied regardless of the setting.
+evictBytecode :: HscEnv -> WorkerState -> IO WorkerState
+evictBytecode hsc_env state = do
+  make0 <- maybe (pure state.make) (evictBcoCache hsc_env state.make) limit
+  make <- evictPending hsc_env make0
+  pure state {make}
+  where
+    limit = state.settings.lazyByteCodeCacheLimit
+
 -- | Unconditionally evict the modules in 'BcoCacheState.pendingEvictions', regardless of recency or size, and clear
 -- the set.
--- The requests originate from the instrumentation UI and are applied when a session is stored (see
--- 'Internal.State.withState'). Modules that aren't resident are ignored.
+-- The requests originate from the instrumentation UI and are applied by 'evictBytecode'.
+-- Modules that aren't resident are ignored.
 evictPending :: HscEnv -> MakeState -> IO MakeState
 evictPending hsc_env make =
   clear <$> unloadEvictedList hsc_env make evicted

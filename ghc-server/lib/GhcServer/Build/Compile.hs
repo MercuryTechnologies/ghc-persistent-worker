@@ -12,6 +12,7 @@ import GhcServer.Log (emitEvent, instrumentLogger, withBuildLog)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
 import Internal.Log.Logger (renderSDoc)
 import Internal.Session (withGhcMakeModule)
+import Internal.State (stateHooksNoop)
 import Prelude hiding (log)
 import System.Directory.OsPath (createDirectoryIfMissing)
 import System.OsPath ((</>))
@@ -98,7 +99,7 @@ compileSingleModule ::
   IO ([(UnitName, ModuleName, String)], [Text])
 compileSingleModule buildEnv unit modName cachedDeps requestId = do
   (result, captured) <- withModuleSession buildEnv unit modName Nothing cachedDeps \ logger env target ->
-    withGhcMakeModule Compiled target env \ _targetSpec -> do
+    withGhcMakeModule stateHooksNoop Compiled target env \ _targetSpec -> do
       fixedNodeFlags <- liftIO (readFixedNodeFlags env)
       compileModuleWithDepsInHpt
         logger

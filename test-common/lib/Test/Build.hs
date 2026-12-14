@@ -15,7 +15,9 @@ import GHC.Unit (stringToUnit)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
 import Internal.DynFlags (modifyGlobalFlags)
 import Internal.Metadata (computeMetadata)
+import Internal.Cache.Bytecode (evictBytecode)
 import Internal.Session (withGhcMakeModule)
+import Internal.State (StateHooks (..), stateHooksNoop)
 import Numeric.Natural (Natural)
 import Prelude hiding (log)
 import System.Directory.OsPath (createDirectoryIfMissing)
@@ -98,7 +100,7 @@ runCompile env mkArgs key = do
   runBuildTask env "compile" (compileTmpDir key) codes \ taskEnv -> do
     let compileEnv = taskEnv {args}
         target = compileTarget key
-    result <- withGhcMakeModule Compiled target compileEnv \ _targetSpec -> do
+    result <- withGhcMakeModule stateHooksNoop {release = evictBytecode} Compiled target compileEnv \ _targetSpec -> do
       modifyGlobalFlags \ d -> d {ghcMode = CompManager}
       fixedNodeFlags <- liftIO (readFixedNodeFlags compileEnv)
       compileModuleWithDepsInHpt compileEnv.log compileEnv.state fixedNodeFlags eventsNoop (TargetModule target)

@@ -4,7 +4,7 @@ module Internal.Session where
 
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_)
 import Control.Exception (finally)
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, unless, (>=>))
 import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
@@ -39,7 +39,7 @@ import Internal.DynFlags (buckLocation, initDynFlags, parseFlags, setupPath, upd
 import Internal.Env (withDebugLog)
 import Internal.Error (handleExceptions)
 import Internal.Log (logDebugD, logHook)
-import Internal.State (withState)
+import Internal.State (StateHooks (..), withState)
 import Internal.State.ExtraLibs (initializePlugins)
 import Internal.State.Linkables (installLinkables)
 import Prelude hiding (log)
@@ -203,10 +203,10 @@ withGhcSource cacheWrapper =
     cacheWrapper target env.log env.state do
       run target
 
--- | Like @withGhcSource@, using the make cache handler @withCacheMake@.
-withGhcMakeSource :: Env -> (Target -> Ghc (Maybe a)) -> IO (Maybe a)
-withGhcMakeSource env =
-  withGhcSource (\ _ logger stateVar ma -> withState logger stateVar pure ma) env
+-- | Like @withGhcMakeModule@, for a source target, with the make cache handler 'withState'.
+withGhcMakeSource :: StateHooks -> Env -> (Target -> Ghc (Maybe a)) -> IO (Maybe a)
+withGhcMakeSource hooks env =
+  withGhcSource (\ _ logger stateVar ma -> withState logger stateVar hooks ma) env
 
 -- | Run a GHC session with multiple home unit support for a module target.
 --
@@ -214,17 +214,18 @@ withGhcMakeSource env =
 -- package tables contain the module's dependencies, restoring them from cache if necessary.
 -- Since this mode does not process any new command line arguments, we set the active home unit manually.
 withGhcMakeModule ::
+  StateHooks ->
   IsInterpreted ->
   ModuleTarget ->
   Env ->
   (TargetSpec -> Ghc (Maybe a)) ->
   IO (Maybe a)
-withGhcMakeModule interp target =
+withGhcMakeModule hooks interp target =
   withGhc \ env srcs run -> do
     dflags0 <- getSessionDynFlags
     ensureNoArgs srcs
     logDebugD env.log (text "Compiling module target" <+> ppr target)
-    withState env.log env.state (setup env dflags0) do
+    withState env.log env.state hooks {acquire = setup env dflags0 >=> hooks.acquire} do
       initializePlugins env.state
       run (targetSpec target)
   where

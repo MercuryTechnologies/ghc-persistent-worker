@@ -121,7 +121,7 @@ applyEviction stateVar target =
 
 -- | Schedule the eviction of the bytecode matching the target and push the updated bytecode state to the
 -- instrumentation channel, if present.
--- The modules are only unloaded when the next compile job's session is stored (see 'Internal.State.withState').
+-- The modules are only unloaded when the next compile job's session is stored (see 'Internal.Cache.Bytecode.evictBytecode').
 --
 -- TODO immediately evict instead of scheduling it
 evictBytecode :: MVar WorkerState -> Maybe EventClients -> Target -> IO ()
