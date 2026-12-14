@@ -79,9 +79,9 @@ settingsParser =
   where
     applyFlags = foldl' (flip ($)) defaultSettings
 
-    flagOption value = do
+    flagOption enable = do
       feature <- eitherReader (first unpack . parseFeatureFlag . pack)
-      pure (setFeature feature value)
+      pure (setFeature feature enable)
 
 -- | Parser for '--max-bytecode', bounding the loader state size.
 maxBytecodeParser :: Parser (Maybe Int)
