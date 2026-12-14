@@ -35,7 +35,7 @@ import Types.Grpc (RequestArgs (..))
 import Types.Log (Logger (..), TraceId, defaultLogConfig, newConfiguredLog)
 import Types.Settings (Settings (..))
 import Types.State (WorkerState (..))
-import Types.Target (TargetSpec (..))
+import Types.Target (ModuleTarget, TargetSpec (..))
 
 -- | Compile a single module and attach its ABI hash to the result.
 compileAndReadAbiHash ::
@@ -54,6 +54,35 @@ compileAndReadAbiHash compile args target = do
       depFiles = usedDepFiles hsc_env iface
     pure CompileResult {abiHash, depFiles}
 
+dispatchCompile ::
+  Events ->
+  Env ->
+  BuckArgs ->
+  Maybe ModuleTarget ->
+  IO (Maybe (CompileResult, TargetSpec))
+dispatchCompile events env args = \case
+    Just target -> do
+      if args.interp == Interpreted
+      then
+        env.log.setTarget (TargetModuleInterp target)
+      else
+        env.log.setTarget (TargetModule target)
+      withGhcMakeModule args.interp target env (withTarget compileHpt)
+    Nothing ->
+      withGhcMakeSource env (withTarget compileHpt . TargetSource)
+  where
+    compileHpt = compileAndReadAbiHash compileModule args
+
+    compileModule target = do
+      fixedNodeFlags <- liftIO (readFixedNodeFlags env)
+      compileModuleWithDepsInHpt env.log env.state fixedNodeFlags events target
+
+    withTarget f (target :: TargetSpec) =
+      reifyGhc \ session -> do
+        env.log.setTarget target
+        withGhcDebug env.args.settings target do
+          reflectGhc (f target) session <&> fmap \ r -> (r, target)
+
 -- | Process a worker request based on the operational mode specified in the request arguments, either compiling a
 -- single module for 'ModeCompile' (@-c@), or computing and writing the module graph to a JSON file for 'ModeMetadata'
 -- (@-M@).
@@ -67,7 +96,7 @@ dispatch ::
 dispatch events env executors requestId args =
   case args.mode of
     Just ModeCompile -> do
-      compile >>= \case
+      dispatchCompile events env args env.args.moduleTarget >>= \case
         Nothing -> pure (1, failedTarget)
         Just (CompileResult {abiHash, depFiles}, target) -> do
           writeResult args abiHash depFiles
@@ -84,29 +113,6 @@ dispatch events env executors requestId args =
       (if args.interp == Interpreted then TargetModuleInterp else TargetModule) <$> env.args.moduleTarget
 
     evaluate = dispatchEvaluation events env executors grpcTransport requestId
-
-    compile = case env.args.moduleTarget of
-      Just target -> do
-        if args.interp == Interpreted
-        then
-          env.log.setTarget (TargetModuleInterp target)
-        else
-          env.log.setTarget (TargetModule target)
-        withGhcMakeModule args.interp target env (withTarget compileHpt)
-      Nothing ->
-        withGhcMakeSource env (withTarget compileHpt . TargetSource)
-
-    compileHpt = compileAndReadAbiHash compileModule args
-
-    compileModule target = do
-      fixedNodeFlags <- liftIO (readFixedNodeFlags env)
-      compileModuleWithDepsInHpt env.log env.state fixedNodeFlags events target
-
-    withTarget f (target :: TargetSpec) =
-      reifyGhc \ session -> do
-        env.log.setTarget target
-        withGhcDebug env.args.settings target do
-          reflectGhc (f target) session <&> fmap \ r -> (r, target)
 
 processResult ::
   Logger ->
