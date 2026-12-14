@@ -79,6 +79,11 @@ loaderUpdate loaded closure =
 
     replaced = [m.home | m <- outdated, Map.member m.home loaded]
 
+-- | Remove evicted modules and their loaded dependents from the record.
+evictLoaded :: [HomeModule] -> Loaded -> Loaded
+evictLoaded evicted loaded =
+  foldl' (flip Map.delete) loaded (evicted ++ Set.toList (heldDependents loaded evicted))
+
 -- | Record successfully loaded modules.
 updateLoaded :: LoaderUpdate -> Loaded -> Loaded
 updateLoaded plan loaded =

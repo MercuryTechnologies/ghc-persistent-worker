@@ -41,6 +41,8 @@ data ExecutorState =
 type Executor = MVar ExecutorState
 
 -- | Run an action and convert any exception to an error message, since all failures must be reported to the worker.
+--
+-- TODO SomeException
 attempt :: IO a -> IO (Either Text a)
 attempt ma =
   first (pack . displayException) <$> try @SomeException ma

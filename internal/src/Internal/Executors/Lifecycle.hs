@@ -16,7 +16,7 @@ import System.OsPath (OsPath, osp, (</>))
 import System.OsPath.Extra (toOsPath)
 import System.Timeout (timeout)
 import Types.Api (ExecutorId (..), RequestId, memoryUsageZero)
-import Types.Executor.Protocol (EvaluationResult (..), ExecutorTask, ExecutorsError (..))
+import Types.Executor.Protocol (ExecutorTask, ExecutorsError (..))
 import Types.Executor.Transport (ExecutorTransport (..))
 import Internal.Executors.Registry (ExecutorProcess (..), ExecutorProcessError, ExecutorRegistry (..), ManagedExecutor (..), displayExecutorProcessError)
 import Types.Settings (Settings (..))
@@ -96,7 +96,7 @@ respawnExecutor env executorId failed =
   acquireExecutor (ReuseReplaces failed) env executorId
 
 -- | Whether the executor must be replaced because it is unreachable.
-needsRespawn :: Either ExecutorsError EvaluationResult -> Bool
+needsRespawn :: Either ExecutorsError a -> Bool
 needsRespawn = \case
   Left (Unreachable _) -> True
   _ -> False
@@ -111,8 +111,8 @@ runInExecutor ::
   ExecutorsEnv ->
   ExecutorId ->
   RequestId ->
-  ExecutorTask ->
-  IO (Either ExecutorsError EvaluationResult)
+  ExecutorTask a ->
+  IO (Either ExecutorsError a)
 runInExecutor env executorId requestId task =
   attempt ReuseIfRunning >>= \case
     (Just failed, _) -> snd <$> attempt (ReuseReplaces failed)
@@ -120,5 +120,6 @@ runInExecutor env executorId requestId task =
   where
     attempt reuse = do
       incarnation <- acquireExecutor reuse env executorId
-      result <- env.transport.evaluate incarnation.executor.socket requestId task
+      let ExecutorTransport {evaluate} = env.transport
+      result <- evaluate incarnation.executor.socket requestId task
       pure (if needsRespawn result then Just incarnation else Nothing, result)

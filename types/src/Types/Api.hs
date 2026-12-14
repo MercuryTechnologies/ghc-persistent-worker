@@ -12,7 +12,19 @@ import Data.Text (Text, unpack)
 import Data.Word (Word64)
 import qualified GHC
 import GHC.Generics (Generic)
-import GHC.Unit (Module, UnitId, mkModuleName, moduleName, moduleNameString, moduleUnitId, stringToUnitId, unitIdString)
+import GHC.Unit (
+  Definite (..),
+  GenUnit (RealUnit),
+  Module,
+  UnitId,
+  mkModule,
+  mkModuleName,
+  moduleName,
+  moduleNameString,
+  moduleUnitId,
+  stringToUnitId,
+  unitIdString,
+  )
 import Types.Settings (Settings)
 import qualified Types.Target as Worker
 import Types.Target (ModuleTarget (..), TargetSpec, UnitTarget (..))
@@ -63,6 +75,11 @@ homeModuleFromGhc module_ =
     unit = fromUnitId (moduleUnitId module_),
     name = fromGhcModuleName (moduleName module_)
   }
+
+-- | The GHC module of a home module.
+homeModuleToGhc :: HomeModule -> Module
+homeModuleToGhc home =
+  mkModule (RealUnit (Definite (toUnitId home.unit))) (toGhcModuleName home.name)
 
 data UnitSummary =
   UnitSummary {

@@ -1,9 +1,10 @@
 -- | LRU tracking and unloading of bytecode.
 module Internal.Cache.Bytecode where
 
+import Control.Concurrent.MVar (readMVar)
 import Control.Exception (mask_)
 import Control.Lens (ix, (.~))
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, first)
 import Data.Foldable (for_, toList, traverse_)
 import Data.Generics.Labels ()
 import qualified Data.List as List
@@ -12,8 +13,6 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import GHC.ByteCode.Types (bc_bcos)
 import GHC.Data.FlatBag (sizeFlatBag)
-import GHC.Driver.Env (HscEnv, hscInterp)
-import GHC.Linker.Loader (initLoaderState)
 import GHC.Linker.Types (Linkable, linkableBCOs, linkableModule)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.Unique.DSet (mkUniqDSet)
@@ -22,6 +21,12 @@ import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt, lookupHpt)
 import GHC.Unit.Types (Module, isInteractiveModule, moduleName, moduleUnitId)
 import Internal.Compat.Unload (dropModules, modifyLoaderState_)
+import Internal.Executors.Env (ExecutorsEnv (..))
+import Types.Api (RequestId, homeModuleFromGhc)
+import Types.Executor.Protocol (EvictionResult (..), ExecutorTask (..), displayExecutorsError)
+import Types.Executor.Transport (ExecutorTransport (..))
+import Internal.Executors.Registry (ExecutorProcess (..), ExecutorRegistry (..), ManagedExecutor (..))
+import Types.Log (Logger (..))
 import Types.Settings (Settings (..))
 import Types.State (WorkerState (..))
 import Types.State.BcoCache (BcoCacheEntry (..), BcoCacheState (..))
@@ -106,13 +111,13 @@ unloadEvicted make evicted = do
     modules = fst <$> evicted
 
 -- | Variant of 'unloadEvicted' that no-ops if the list is empty.
-unloadEvictedList :: MakeState -> [(Module, BcoCacheEntry)] -> IO MakeState
+unloadEvictedList :: MakeState -> [(Module, BcoCacheEntry)] -> IO (MakeState, [Module])
 unloadEvictedList make evicted =
-  fromMaybe make <$> traverse (unloadEvicted make) (nonEmpty evicted)
+  maybe (pure (make, [])) (fmap (, fst <$> evicted) . unloadEvicted make) (nonEmpty evicted)
 
 -- | If the tracked total size of the resident entries of 'BcoCacheState.entries' exceeds the given limit, unload the
--- least recently used excess entries.
-evictBcoCache :: MakeState -> Int -> IO MakeState
+-- least recently used excess entries, and return them.
+evictBcoCache :: MakeState -> Int -> IO (MakeState, [Module])
 evictBcoCache make limit =
   unloadEvictedList make evicted
   where
@@ -124,11 +129,13 @@ evictBcoCache make limit =
 --
 -- If the limit setting is configured, evict least recently used modules.
 -- Pending eviction requests are applied regardless of the setting.
-evictBytecode :: WorkerState -> IO WorkerState
-evictBytecode state = do
-  make0 <- maybe (pure state.make) (evictBcoCache state.make) limit
-  make <- evictPending make0
-  pure state {make}
+--
+-- Returns the modules that were evicted.
+evictWorkerBytecode :: WorkerState -> IO (WorkerState, [Module])
+evictWorkerBytecode state = do
+  (make0, limited) <- maybe (pure (state.make, [])) (evictBcoCache state.make) limit
+  (make, pending) <- evictPending make0
+  pure (state {make}, limited ++ pending)
   where
     limit = state.settings.lazyByteCodeCacheLimit
 
@@ -136,12 +143,34 @@ evictBytecode state = do
 -- the set.
 -- The requests originate from the instrumentation UI and are applied by 'evictBytecode'.
 -- Modules that aren't resident are ignored.
-evictPending :: MakeState -> IO MakeState
+evictPending :: MakeState -> IO (MakeState, [Module])
 evictPending make =
-  clear <$> unloadEvictedList make evicted
+  first clear <$> unloadEvictedList make evicted
   where
     clear new = new {bcoCache = new.bcoCache {pendingEvictions = mempty}}
 
     evicted = Map.toList (Map.restrictKeys (residentBcos make) targets)
 
     targets = make.bcoCache.pendingEvictions
+
+-- | Send eviction requests for the given modules to all registered executors.
+evictInExecutors :: ExecutorsEnv -> RequestId -> [Module] -> IO ()
+evictInExecutors ExecutorsEnv {executors, transport = ExecutorTransport {evaluate}, logger} requestId evicted =
+  for_ (nonEmpty (homeModuleFromGhc <$> evicted)) \ modules -> do
+    registry <- readMVar executors
+    for_ registry.executors \ managed ->
+      checkResponse =<< evaluate managed.executor.socket requestId (EvictModules modules)
+  where
+    checkResponse = \case
+      Left err ->
+        logger.debug ("Eviction failed: " <> displayExecutorsError err)
+      Right Evicted ->
+        pure ()
+      Right (EvictionFailure err) ->
+        logger.debug ("Eviction failed: " <> err)
+
+-- | Evict bytecode from the worker's and executors' loader states if it exceeds the limit.
+evictBytecode :: ExecutorsEnv -> RequestId -> WorkerState -> IO WorkerState
+evictBytecode env requestId state = do
+  (new, evicted) <- evictWorkerBytecode state
+  new <$ evictInExecutors env requestId evicted

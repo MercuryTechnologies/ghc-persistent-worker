@@ -21,12 +21,13 @@ import Internal.AbiHash (AbiHash (..), showAbiHash)
 import Internal.Cache.Bytecode (evictBytecode)
 import Internal.Compile.Make (compileModuleWithDepsInHpt, readFixedNodeFlags)
 import Internal.Evaluation.Run (dispatchEvaluation)
+import Internal.Executors.Env (ExecutorsEnv (..))
 import Internal.Log.Events (loggerWithEvents)
 import Internal.Metadata (computeMetadata)
 import Internal.Session (withGhcMakeModule, withGhcMakeSource)
 import Internal.State (StateHooks (..), stateHooksNoop, readSettings)
 import Prelude hiding (log)
-import Types.Api (Events, RequestId)
+import Types.Api (Events (..), RequestId)
 import Types.Args (Args (..))
 import qualified Types.BuckArgs
 import Types.BuckArgs (BuckArgs, IsInterpreted (..), Mode (..), parseBuckArgs, toGhcArgs)
@@ -58,10 +59,12 @@ compileAndReadAbiHash compile args target = do
 dispatchCompile ::
   Events ->
   Env ->
+  RequestId ->
   BuckArgs ->
+  ExecutorsEnv ->
   Maybe ModuleTarget ->
   IO (Maybe (CompileResult, TargetSpec))
-dispatchCompile events env args = \case
+dispatchCompile events env requestId args executorsEnv = \case
     Just target -> do
       if args.interp == Interpreted
       then
@@ -85,7 +88,7 @@ dispatchCompile events env args = \case
           reflectGhc (f target) session <&> fmap \ r -> (r, target)
 
     -- Compile jobs evict bytecode in the session release hook.
-    evictionHooks = stateHooksNoop {release = const evictBytecode}
+    evictionHooks = stateHooksNoop {release = const (evictBytecode executorsEnv requestId)}
 
 -- | Process a worker request based on the operational mode specified in the request arguments, either compiling a
 -- single module for 'ModeCompile' (@-c@), or computing and writing the module graph to a JSON file for 'ModeMetadata'
@@ -100,7 +103,7 @@ dispatch ::
 dispatch events env executors requestId args =
   case args.mode of
     Just ModeCompile -> do
-      dispatchCompile events env args env.args.moduleTarget >>= \case
+      dispatchCompile events env requestId args executorsEnv env.args.moduleTarget >>= \case
         Nothing -> pure (1, failedTarget)
         Just (CompileResult {abiHash, depFiles}, target) -> do
           writeResult args abiHash depFiles
@@ -116,7 +119,16 @@ dispatch events env executors requestId args =
     failedTarget =
       (if args.interp == Interpreted then TargetModuleInterp else TargetModule) <$> env.args.moduleTarget
 
-    evaluate = dispatchEvaluation events env executors grpcTransport requestId
+    evaluate = dispatchEvaluation events env executorsEnv requestId
+
+    executorsEnv =
+      ExecutorsEnv {
+        worker = env.state,
+        executors,
+        publishEvent = events.publish . const,
+        transport = grpcTransport,
+        logger = env.log
+      }
 
 processResult ::
   Logger ->

@@ -11,7 +11,7 @@ import Internal.Executor.Session (newExecutor)
 import Internal.Executor.Status (ActiveCount, currentStatus, statusIntervalUs, trackActive, withActiveCount)
 import Internal.State (newState)
 import System.IO (hGetLine, hIsEOF, stdin)
-import Types.Executor.Protocol (ExecutorEvent (..), ExecutorRequest (..))
+import Types.Executor.Protocol (ExecutorEvent (..))
 import Types.Executor.Transport (ExecutorHandlers (..))
 import Types.Settings (Settings)
 
@@ -41,5 +41,5 @@ runExecutor settings serve = do
   withActiveCount \ active ->
     race_ awaitStdinEof $ serve ExecutorHandlers {
       events = statusEvents active,
-      evaluate = \ ExecutorRequest {task} -> trackActive active (evaluateTask state executorState task)
+      evaluate = \ _ task -> trackActive active (evaluateTask state executorState task)
     }

@@ -1,32 +1,80 @@
 -- | The wire protocol between a GHC server and an executor subprocess.
 module Types.Executor.Protocol where
 
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (FromJSON (..), ToJSON (..), Value, object, withObject, (.:), (.=))
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import GHC.Generics (Generic)
-import Types.Api (ExecutorStatus, RequestId)
+import Types.Api (ExecutorStatus, HomeModule, RequestId)
 import Types.Evaluation.Args (EvaluationArgs)
-import Types.Evaluation.Report (EvalReport, evalAborted)
 import Types.Evaluation.Gbc (GbcEvaluation)
+import Types.Evaluation.Report (EvalReport, evalAborted)
 import Types.Text (showText)
 
--- | What an executor is asked to do.
-data ExecutorTask =
+-- | What an executor is asked to do, indexed by the type of its result.
+data ExecutorTask a where
   -- | Evaluate an expression by loading its dependencies into the executor's home package table.
-  EvaluateHpt EvaluationArgs
-  |
+  EvaluateHpt :: EvaluationArgs -> ExecutorTask EvaluationResult
   -- | Load precompiled bytecode sent by the worker and run an entry point.
-  EvaluateGbc GbcEvaluation
+  EvaluateGbc :: GbcEvaluation -> ExecutorTask EvaluationResult
+  -- | Evict modules from the loader state.
+  EvictModules :: NonEmpty HomeModule -> ExecutorTask EvictionResult
+
+deriving stock instance Eq (ExecutorTask a)
+deriving stock instance Show (ExecutorTask a)
+
+-- | The result of evicting modules from an executor.
+data EvictionResult =
+  Evicted
+  |
+  -- | The bytecode couldn't be unloaded.
+  EvictionFailure Text
   deriving stock (Eq, Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
+
+-- | Convert the outcome of unloading to the protocol's result.
+evictionResult :: Either Text () -> EvictionResult
+evictionResult = either EvictionFailure (const Evicted)
+
+-- | Provide the instances needed to transmit the result of a task.
+withResultCodec :: ExecutorTask a -> ((ToJSON a, FromJSON a) => r) -> r
+withResultCodec = \case
+  EvaluateHpt _ -> \ r -> r
+  EvaluateGbc _ -> \ r -> r
+  EvictModules _ -> \ r -> r
+
+-- | A task with its result type hidden, for the wire.
+data SomeExecutorTask where
+  SomeExecutorTask :: ExecutorTask a -> SomeExecutorTask
+
+deriving stock instance Show SomeExecutorTask
+
+tagged :: ToJSON a => Text -> a -> Value
+tagged tag contents =
+  object ["tag" .= tag, "contents" .= contents]
+
+instance ToJSON SomeExecutorTask where
+  toJSON (SomeExecutorTask task) = case task of
+    EvaluateHpt args -> tagged "EvaluateHpt" args
+    EvaluateGbc args -> tagged "EvaluateGbc" args
+    EvictModules modules -> tagged "EvictModules" modules
+
+instance FromJSON SomeExecutorTask where
+  parseJSON =
+    withObject "ExecutorTask" \ o ->
+      o .: "tag" >>= \case
+        ("EvaluateHpt" :: Text) -> SomeExecutorTask . EvaluateHpt <$> o .: "contents"
+        "EvaluateGbc" -> SomeExecutorTask . EvaluateGbc <$> o .: "contents"
+        "EvictModules" -> SomeExecutorTask . EvictModules <$> o .: "contents"
+        tag -> fail ("Invalid executor task: " <> show tag)
 
 -- | The payload of the @Evaluate@ method of the gRPC service @executor@.
 data ExecutorRequest =
   ExecutorRequest {
     requestId :: RequestId,
-    task :: ExecutorTask
+    task :: SomeExecutorTask
   }
-  deriving stock (Eq, Show, Generic)
+  deriving stock (Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
 -- | The payload of the streaming @Events@ method of the gRPC service @executor@.

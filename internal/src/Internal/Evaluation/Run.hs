@@ -1,11 +1,12 @@
 module Internal.Evaluation.Run where
 
-import Control.Concurrent (MVar)
+import Control.Concurrent (modifyMVar_)
 import Control.Monad.Catch (ExitCase (..), displayException, generalBracket)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Foldable (for_, traverse_)
 import Data.Int (Int32)
 import Data.Text (pack, unpack)
+import Internal.Cache.Bytecode (evictBytecode)
 import Internal.Evaluation.Hpt (evaluateInHpt)
 import Internal.Evaluation.Staged (runGbcInExecutor)
 import Internal.Executors.Env (ExecutorsEnv (..))
@@ -35,8 +36,6 @@ import Types.Executor.Protocol (
   ExecutorsError (..),
   displayExecutorsError,
   )
-import Types.Executor.Transport (ExecutorTransport)
-import Internal.Executors.Registry (ExecutorRegistry)
 import Types.FeatureFlags (Feature (FeatureStagedEvaluation))
 import Types.Log (Logger (..))
 import Types.Settings (featureOn)
@@ -98,13 +97,13 @@ dispatchToExecutor env@Env {log, args} executorsEnv requestId executorId task =
 dispatchEvaluation ::
   Events ->
   Env ->
-  MVar ExecutorRegistry ->
-  ExecutorTransport ->
+  ExecutorsEnv ->
   RequestId ->
   EvaluationArgs ->
   IO (Int32, Maybe TargetSpec)
-dispatchEvaluation events env@Env {args, log, state} executors transport requestId task = do
+dispatchEvaluation events env@Env {args, log, state} executorsEnv requestId task = do
   report <- withEvalEvents events apiTarget process (logReport =<< run)
+  modifyMVar_ state (evictBytecode executorsEnv requestId)
   pure (evalExitCode report.status, Just (TargetModule task.target))
   where
     (process, run) = case args.executor of
@@ -120,12 +119,3 @@ dispatchEvaluation events env@Env {args, log, state} executors transport request
       pure report
 
     apiTarget = targetFromModuleTarget task.target
-
-    executorsEnv =
-      ExecutorsEnv {
-        worker = state,
-        executors,
-        publishEvent = events.publish . const,
-        transport,
-        logger = log
-      }

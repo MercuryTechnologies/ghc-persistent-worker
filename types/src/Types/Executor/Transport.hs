@@ -5,7 +5,7 @@ module Types.Executor.Transport where
 
 import System.OsPath (OsPath)
 import Types.Api (RequestId)
-import Types.Executor.Protocol (EvaluationResult, ExecutorEvent, ExecutorRequest, ExecutorTask, ExecutorsError)
+import Types.Executor.Protocol (ExecutorEvent, ExecutorTask, ExecutorsError)
 import Types.Log (Logger)
 
 -- | How a GHC server reaches an executor: a call per method of the proto service @executor@, given
@@ -13,7 +13,7 @@ import Types.Log (Logger)
 data ExecutorTransport =
   ExecutorTransport {
     -- | Endpoint @Evaluate@: Evaluate some bytecode specified by the task.
-    evaluate :: OsPath -> RequestId -> ExecutorTask -> IO (Either ExecutorsError EvaluationResult),
+    evaluate :: forall a . OsPath -> RequestId -> ExecutorTask a -> IO (Either ExecutorsError a),
     -- | Endpoint @Events@: Stream the events published by an executor.
     events :: Logger -> OsPath -> (ExecutorEvent -> IO ()) -> IO ()
   }
@@ -23,7 +23,7 @@ data ExecutorTransport =
 data ExecutorHandlers =
   ExecutorHandlers {
     -- | Handle an @Evaluate@ request.
-    evaluate :: ExecutorRequest -> IO EvaluationResult,
+    evaluate :: forall a . RequestId -> ExecutorTask a -> IO a,
     -- | Produce the events of an @Events@ stream by passing them to the callback, until the stream
     -- ends.
     events :: (ExecutorEvent -> IO ()) -> IO ()

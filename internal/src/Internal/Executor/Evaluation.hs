@@ -6,7 +6,7 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Text (Text, unpack)
 import Internal.Evaluation.Hpt (evaluateInHpt)
-import Internal.Executor.Load (evaluateStagedGbc)
+import Internal.Executor.Load (evaluateStagedGbc, evictModules)
 import Internal.Executor.Session (Executor)
 import Internal.Log.Logger (newLogger)
 import Internal.Memory (maxMemoryUsage)
@@ -14,7 +14,7 @@ import Types.Args (Args (..))
 import Types.Env (Env (..))
 import Types.Evaluation.Args (EvaluationArgs (..))
 import Types.Evaluation.Report (EvalReport (..))
-import Types.Executor.Protocol (EvaluationResult (..), ExecutorError (..), ExecutorTask (..), executorErrorReport)
+import Types.Executor.Protocol (EvaluationResult (..), ExecutorError (..), ExecutorTask (..), evictionResult, executorErrorReport)
 import Types.Log (Logger (..))
 import Types.State (WorkerState)
 import Types.Target (ModuleTarget, TargetSpec (..), renderTargetSpec)
@@ -70,7 +70,7 @@ evaluateWithLogger task use = do
   evaluationResultFromLogger logger result
 
 -- | Handle a task sent by the worker, preserving the executor's state across tasks.
-evaluateTask :: MVar WorkerState -> Executor -> ExecutorTask -> IO EvaluationResult
+evaluateTask :: MVar WorkerState -> Executor -> ExecutorTask a -> IO a
 evaluateTask worker executorState = \case
   EvaluateHpt task ->
     evaluateWithLogger task \ logger ->
@@ -78,3 +78,5 @@ evaluateTask worker executorState = \case
   EvaluateGbc args -> do
     logger <- newLogger
     evaluationResultFromLogger logger =<< evaluateStagedGbc executorState args
+  EvictModules homes ->
+    evictionResult <$> evictModules executorState (toList homes)

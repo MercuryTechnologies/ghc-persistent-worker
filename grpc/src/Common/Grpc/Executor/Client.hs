@@ -5,6 +5,7 @@ import BuckWorkerProto ()
 import Common.Grpc.Exception (TransportFailure (..), catchGrpc, failureText, tryGrpc)
 import Control.Concurrent (threadDelay)
 import Control.Exception (throwIO)
+import Data.Aeson (FromJSON)
 import qualified Data.Aeson as Aeson
 import Data.Bifunctor (first)
 import Data.ByteString (toStrict)
@@ -21,18 +22,23 @@ import System.OsPath.Extra (OsPath, fromOsPath)
 import Types.Api (RequestId)
 import Types.ByteString (fromUtf8)
 import Types.Executor.Protocol (
-  EvaluationResult,
   ExecutorEvent,
   ExecutorRequest (..),
   ExecutorTask,
   ExecutorsError (..),
+  SomeExecutorTask (..),
+  withResultCodec,
   )
 import Types.Executor.Transport (ExecutorTransport (..))
 import Types.Log (Logger (..))
 
 -- | Send one task to an executor's @Evaluate@ endpoint.
-evaluate :: OsPath -> RequestId -> ExecutorTask -> IO (Either ExecutorsError EvaluationResult)
+evaluate :: forall a . OsPath -> RequestId -> ExecutorTask a -> IO (Either ExecutorsError a)
 evaluate socket requestId task =
+  withResultCodec task (exchangeTask socket requestId task)
+
+exchangeTask :: FromJSON a => OsPath -> RequestId -> ExecutorTask a -> IO (Either ExecutorsError a)
+exchangeTask socket requestId task =
   tryGrpc exchange <&> \case
     Left failure -> Left (executorsError failure)
     Right result -> first (Undecodable . pack) result
@@ -45,7 +51,8 @@ evaluate socket requestId task =
       withConnection def (ServerUnix (fromOsPath socket)) \ connection ->
         Aeson.eitherDecodeStrict' . (.payload) <$> nonStreaming connection (rpc @(Protobuf Executor "evaluate")) message
 
-    message = defMessage & Fields.payload .~ toStrict (Aeson.encode ExecutorRequest {requestId, task})
+    message =
+      defMessage & Fields.payload .~ toStrict (Aeson.encode ExecutorRequest {requestId, task = SomeExecutorTask task})
 
 stream :: Logger -> OsPath -> (ExecutorEvent -> IO ()) -> IO ()
 stream logger socket publish =

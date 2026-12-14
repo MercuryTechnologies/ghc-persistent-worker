@@ -20,6 +20,8 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE, withExceptT)
 import Data.Foldable (for_)
 import Data.Functor ((<&>))
+import Data.List.NonEmpty (nonEmpty)
+import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Data.Set (Set)
 import Data.Text (Text, unpack)
@@ -35,13 +37,14 @@ import GHC.Runtime.Interpreter (evalIO, evalString)
 import GHC.Types.Name.Occurrence (mkVarOcc)
 import GHC.Types.Unique.DSet (emptyUniqDSet)
 import GHC.Unit.Types (Definite (..), GenUnit (RealUnit), Module, UnitId, mkModule)
+import Internal.Cache.Bytecode (unloadModules)
 import Internal.Compat.Gbc (support_Gbc)
-import Internal.Executor.LoaderUpdate (LoaderUpdate (..), loaderUpdate, updateLoaded)
+import Internal.Executor.LoaderUpdate (LoaderUpdate (..), evictLoaded, loaderUpdate, updateLoaded)
 import Internal.Executor.Session (Executor, ExecutorState (..), attempt, withTemporaryHomeUnit)
 import Internal.State.ExtraLibs (loadLibrary)
 import System.Environment (setEnv)
 import System.OsPath.Extra (fromOsPath)
-import Types.Api (toGhcModuleName, toUnitId)
+import Types.Api (HomeModule, homeModuleToGhc, toGhcModuleName, toUnitId)
 import Types.Evaluation.Deps (ExtraLib (..))
 import Types.Evaluation.Gbc (
   EvaluationMain (..),
@@ -139,6 +142,22 @@ loadExclusively var request =
     attempt (loadClosure request state) <&> \case
       Right (state', result) -> (state', Right result)
       Left err -> (state {loaded = [], generation = state.generation + 1}, Left err)
+
+-- | Unload the bytecode of the given modules that are loaded and remove them and their dependents from the record,
+-- so that later requests load them again.
+-- After a failure, the loader state is uncertain, so the record is cleared like after a failed load.
+evictModules :: Executor -> [HomeModule] -> IO (Either Text ())
+evictModules var homes =
+  modifyMVar var \ state ->
+    attempt (evict state) <&> \case
+      Right state' -> (state', Right ())
+      Left err -> (state {loaded = [], generation = state.generation + 1}, Left err)
+  where
+    evict state = do
+      for_ (nonEmpty (homeModuleToGhc <$> filter (`Map.member` state.loaded) homes)) (unload state.env)
+      pure state {loaded = evictLoaded homes state.loaded}
+
+    unload env = unloadModules (hscInterp env)
 
 -- | Set the requested environment variables and run the entry point.
 -- A failure of the entry point is reported as the result.
