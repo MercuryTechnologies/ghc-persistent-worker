@@ -83,21 +83,20 @@ splitEvictions limit entries =
     zip entries $
     scanl (+) 0 [entry.size | (_, entry) <- entries]
 
--- | Drop the given modules from the interpreter's loader state, initialising it if necessary.
+-- | Drop the given modules from the interpreter's loader state, if it has been initialised.
 -- Interactive modules are ignored.
-unloadModules :: Interp -> HscEnv -> NonEmpty Module -> IO ()
-unloadModules interp hsc_env mods =
-  mask_ do
-    initLoaderState interp hsc_env
-    modifyLoaderState_ interp $
-      dropModules interp (mkUniqDSet (filter (not . isInteractiveModule) (toList mods)))
+unloadModules :: Interp -> NonEmpty Module -> IO ()
+unloadModules interp mods =
+  mask_ $
+  modifyLoaderState_ interp $
+  dropModules interp (mkUniqDSet (filter (not . isInteractiveModule) (toList mods)))
 
--- | Clear the bytecode fields in the HPT for the given evicted modules, drop them from the interpreter's loader
--- state and mark them as not resident in 'BcoCacheState.entries'.
-unloadEvicted :: HscEnv -> MakeState -> NonEmpty (Module, BcoCacheEntry) -> IO MakeState
-unloadEvicted hsc_env make evicted = do
+-- | Clear the bytecode fields in the HPT for the given evicted modules, drop them from the
+-- interpreter's loader state and mark them as not resident in 'BcoCacheState.entries'.
+unloadEvicted :: MakeState -> NonEmpty (Module, BcoCacheEntry) -> IO MakeState
+unloadEvicted make evicted = do
   traverse_ (dropFromHpt make.hug . fst) evicted
-  unloadModules (hscInterp hsc_env) hsc_env modules
+  for_ make.interp \ interp -> unloadModules interp modules
   pure make {bcoCache = make.bcoCache {
     entries = foldl' (flip evict) make.bcoCache.entries modules}
   }
@@ -107,15 +106,15 @@ unloadEvicted hsc_env make evicted = do
     modules = fst <$> evicted
 
 -- | Variant of 'unloadEvicted' that no-ops if the list is empty.
-unloadEvictedList :: HscEnv -> MakeState -> [(Module, BcoCacheEntry)] -> IO MakeState
-unloadEvictedList hsc_env make evicted =
-  fromMaybe make <$> traverse (unloadEvicted hsc_env make) (nonEmpty evicted)
+unloadEvictedList :: MakeState -> [(Module, BcoCacheEntry)] -> IO MakeState
+unloadEvictedList make evicted =
+  fromMaybe make <$> traverse (unloadEvicted make) (nonEmpty evicted)
 
 -- | If the tracked total size of the resident entries of 'BcoCacheState.entries' exceeds the given limit, unload the
 -- least recently used excess entries.
-evictBcoCache :: HscEnv -> MakeState -> Int -> IO MakeState
-evictBcoCache hsc_env make limit =
-  unloadEvictedList hsc_env make evicted
+evictBcoCache :: MakeState -> Int -> IO MakeState
+evictBcoCache make limit =
+  unloadEvictedList make evicted
   where
     (_, evicted) = splitEvictions limit sorted
 
@@ -125,10 +124,10 @@ evictBcoCache hsc_env make limit =
 --
 -- If the limit setting is configured, evict least recently used modules.
 -- Pending eviction requests are applied regardless of the setting.
-evictBytecode :: HscEnv -> WorkerState -> IO WorkerState
-evictBytecode hsc_env state = do
-  make0 <- maybe (pure state.make) (evictBcoCache hsc_env state.make) limit
-  make <- evictPending hsc_env make0
+evictBytecode :: WorkerState -> IO WorkerState
+evictBytecode state = do
+  make0 <- maybe (pure state.make) (evictBcoCache state.make) limit
+  make <- evictPending make0
   pure state {make}
   where
     limit = state.settings.lazyByteCodeCacheLimit
@@ -137,9 +136,9 @@ evictBytecode hsc_env state = do
 -- the set.
 -- The requests originate from the instrumentation UI and are applied by 'evictBytecode'.
 -- Modules that aren't resident are ignored.
-evictPending :: HscEnv -> MakeState -> IO MakeState
-evictPending hsc_env make =
-  clear <$> unloadEvictedList hsc_env make evicted
+evictPending :: MakeState -> IO MakeState
+evictPending make =
+  clear <$> unloadEvictedList make evicted
   where
     clear new = new {bcoCache = new.bcoCache {pendingEvictions = mempty}}
 

@@ -85,7 +85,7 @@ dispatchCompile events env args = \case
           reflectGhc (f target) session <&> fmap \ r -> (r, target)
 
     -- Compile jobs evict bytecode in the session release hook.
-    evictionHooks = stateHooksNoop {release = evictBytecode}
+    evictionHooks = stateHooksNoop {release = const evictBytecode}
 
 -- | Process a worker request based on the operational mode specified in the request arguments, either compiling a
 -- single module for 'ModeCompile' (@-c@), or computing and writing the module graph to a JSON file for 'ModeMetadata'

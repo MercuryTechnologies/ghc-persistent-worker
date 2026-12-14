@@ -100,7 +100,7 @@ runCompile env mkArgs key = do
   runBuildTask env "compile" (compileTmpDir key) codes \ taskEnv -> do
     let compileEnv = taskEnv {args}
         target = compileTarget key
-    result <- withGhcMakeModule stateHooksNoop {release = evictBytecode} Compiled target compileEnv \ _targetSpec -> do
+    result <- withGhcMakeModule stateHooksNoop {release = const evictBytecode} Compiled target compileEnv \ _targetSpec -> do
       modifyGlobalFlags \ d -> d {ghcMode = CompManager}
       fixedNodeFlags <- liftIO (readFixedNodeFlags compileEnv)
       compileModuleWithDepsInHpt compileEnv.log compileEnv.state fixedNodeFlags eventsNoop (TargetModule target)

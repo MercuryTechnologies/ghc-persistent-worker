@@ -3,7 +3,6 @@
 module Internal.Compat.Unload where
 
 import Control.Concurrent (modifyMVar_)
-import Data.Maybe (fromMaybe)
 import GHC (Name, isExternalName, nameModule)
 import GHC.Linker.Loader (Loader (..), LoaderState (..))
 import GHC.Linker.Types (LinkerEnv (..))
@@ -12,25 +11,28 @@ import GHC.Types.Name.Env (filterNameEnv)
 import GHC.Types.Unique.DSet (UniqDSet, elementOfUniqDSet, uniqDSetToList)
 import GHC.Unit.Module.Env (delModuleEnvList)
 import GHC.Unit.Types (Module)
-import GHC.Utils.Panic (panic)
 
 #if defined(GBC)
 
 import Control.Monad (unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (mapMaybe)
-import GHC.Linker.Types (BytecodeState (..), LinkedBreaks (..), linkableUsageObjs, modifyHomePackageBytecodeState)
+import GHC.Linker.Types (
+  BytecodeState (..),
+  LinkedBreaks (..),
+  linkableUsageObjs,
+  modifyHomePackageBytecodeState,
+  )
 import GHC.Runtime.Interpreter (purgeLookupSymbolCache)
 import GHC.Unit.Module.Env (lookupModuleEnv)
 
 #endif
 
-uninitialised :: a
-uninitialised = panic "Loader not initialised"
-
+-- | Modify the loader state if the interpreter has initialised it.
+-- We only use this for unloading, which would be pointless on an uninitialized loader state.
 modifyLoaderState_ :: Interp -> (LoaderState -> IO LoaderState) -> IO ()
 modifyLoaderState_ interp f =
-  modifyMVar_ (loader_state (interpLoader interp)) (fmap pure . f . fromMaybe uninitialised)
+  modifyMVar_ (loader_state (interpLoader interp)) (traverse f)
 
 dropModules :: Interp -> UniqDSet Module -> LoaderState -> IO LoaderState
 
