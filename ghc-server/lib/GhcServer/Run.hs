@@ -11,12 +11,12 @@ import GhcServer.Cabal.Setup (cabalSetup)
 import GhcServer.Data.Config (ServerConfig (..))
 import GhcServer.Grpc (serverMethods)
 import GhcServer.Handler (serverContext)
+import GhcServer.Optparse (readPath)
 import GhcServer.Path (socketDirName, socketPath)
 import GhcWorker.Run (featureFlagsParser, logConfigParser, maxBytecodeParser)
 import Options.Applicative (
   Parser,
   ParserInfo,
-  argument,
   auto,
   command,
   execParser,
@@ -30,7 +30,6 @@ import Options.Applicative (
   option,
   progDesc,
   short,
-  str,
   strArgument,
   subparser,
   switch,
@@ -42,7 +41,7 @@ import System.Directory.OsPath (canonicalizePath, createDirectoryIfMissing, getC
 import System.Exit (die)
 import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
 import System.OsPath (OsPath, (</>))
-import System.OsPath.Extra (fromOsPath, toOsPath)
+import System.OsPath.Extra (fromOsPath)
 import Types.Settings (Settings (..))
 
 -- | Parser for the runtime settings, using the same options as the worker.
@@ -63,7 +62,7 @@ data ExecMode =
 -- explicitly (see 'resolveServerConfig').
 data RawServerConfig =
   RawServerConfig {
-    projectRootArg :: Maybe OsPath,
+    projectRoot :: Maybe OsPath,
     maxJobs :: Int,
     verbose :: Bool,
     jsonConfig :: Bool,
@@ -74,7 +73,7 @@ data RawServerConfig =
 -- | CLI argument parser for the server.
 serverConfigParser :: Parser RawServerConfig
 serverConfigParser = do
-  projectRootArg <- optional (argument (toOsPath <$> str) (metavar "PROJECT_ROOT" <> help "Path to the project root directory (defaults to the current directory)"))
+  projectRoot <- optional (option readPath (long "root" <> metavar "PROJECT_ROOT" <> help "Path to the project directory (defaults to the current directory)"))
   maxJobs <- option auto (long "jobs" <> short 'j' <> metavar "N" <> help "Maximum concurrent jobs" <> value 4)
   verbose <- switch (long "verbose" <> short 'v' <> help "Print the build log on success")
   jsonConfig <- switch (long "json-config" <> help "Force unit.json-based project discovery even if a .cabal file is present")
@@ -92,7 +91,7 @@ resolveServerConfig raw = do
   -- for the same file, causing cache entries written by one invocation to silently fail to resolve pending
   -- compile tasks submitted to another -- such an unresolved pending task is never promoted, dispatched, or
   -- reported as a failure, so the request completes as a silent, incorrect "success".
-  projectRoot <- maybe getCurrentDirectory pure raw.projectRootArg >>= canonicalizePath
+  projectRoot <- maybe getCurrentDirectory pure raw.projectRoot >>= canonicalizePath
   pure ServerConfig {
     projectRoot,
     maxJobs = raw.maxJobs,

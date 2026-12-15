@@ -70,6 +70,7 @@ library
     GhcServer.Grpc
     GhcServer.Handler
     GhcServer.Log
+    GhcServer.Optparse
     GhcServer.Path
     GhcServer.Project
     GhcServer.Run

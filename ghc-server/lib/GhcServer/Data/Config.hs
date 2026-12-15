@@ -24,8 +24,8 @@ data ServerConfig =
 -- | Configuration for the client, parsed from CLI args.
 data ClientConfig =
   ClientConfig {
-    -- | Absolute path to the project root directory.
-    projectRoot :: OsPath,
+    -- | Path to the project root directory, defaulting to the working directory.
+    projectRoot :: Maybe OsPath,
     -- | Raw schedule arguments to send.
     targets :: [String],
     -- | Whether to wait for the build to complete before returning.

@@ -55,22 +55,22 @@
   client="${serverPkg}/bin/ghc-client"
 
   echo "Starting ghc-server..."
-  $server --verbose ${args} $project &
+  $server --verbose ${args} --root $project &
   server_pid=$!
 
   echo "Running client..."
-  $client $project unit0:metadata
-  $client $project unit0:modules
-  $client $project unit1:metadata
-  $client $project --wait unit1:modules
+  $client --root $project unit0:metadata
+  $client --root $project unit0:modules
+  $client --root $project unit1:metadata
+  $client --root $project --wait unit1:modules
 
   echo "Restarting ghc-server..."
   kill $server_pid
-  $server --verbose ${args} $project &
+  $server --verbose ${args} --root $project &
   server_pid=$!
 
   echo "Running client..."
-  $client $project --wait unit1:modules
+  $client --root $project --wait unit1:modules
   '';
 
 in {
