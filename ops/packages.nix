@@ -307,6 +307,66 @@
       };
     };
 
+    ghc-server = {
+      src = ../ghc-server;
+      cabal = {
+        meta.synopsis = "Standalone GHC build server and client";
+        default-extensions = ["NoFieldSelectors"];
+      };
+      cabal.ghc-options-exe = [
+        "-O2"
+        "-threaded"
+        "-rtsopts"
+        ''"-with-rtsopts=-K512M -I5 -A128M -T -N"''
+      ];
+
+      library = {
+        enable = true;
+        dependencies = [
+          "Cabal"
+          "Cabal-syntax"
+          "aeson"
+          "async"
+          "binary"
+          "buck-worker-grpc"
+          "buck-worker-internal"
+          "binary"
+          "buck-worker-proto"
+          "ghc-worker-test-common"
+          "buck-worker-types"
+          "cabal-install"
+          "bytestring"
+          "cabal-install"
+          "containers"
+          "directory"
+          "extra"
+          "file-io"
+          "filepath"
+          "ghc"
+          "ghc-compact"
+          "ghc-paths"
+          "ghc-worker"
+          "ghc-worker-test-common"
+          "ghci"
+          "grapesy"
+          "lens"
+          "mmap"
+          "optparse-applicative"
+          "parsec"
+          "process"
+          "silently"
+          "stm"
+          "text"
+          "time"
+          "transformers"
+          "typed-process"
+          "unix"
+        ];
+      };
+
+
+    };
+
   };
 
   cabal = {
