@@ -183,6 +183,9 @@ in {
       base64 = force;
       bitwise = force;
       brick = force;
+      Cabal = hackage "3.16.1.0" "0gi5vxrc5bph99kh04yiicl6ficdav3y366w6jv5vrivm665jlkp";
+      Cabal-syntax = hackage "3.16.1.0" "1gy35b9gfday2nqqvnznjxkr59hdsrfa10cg5r6ykm5nvphi1d85";
+      HTTP = force (hackage "4000.5.0" "0l9fdcyd7zbi7gz3v7wr0whh1c99hj042wld3hq37nms5ns70p1q");
       config-ini = force;
       lens-family = force;
       lens-family-core = force;
@@ -190,14 +193,13 @@ in {
       proto-lens-protobuf-types = force;
       proto-lens-protoc = force;
       proto-lens-runtime = force;
+      string-interpolate = force;
+      tasty = hackage "1.5.4" "0x6khif6n0rzfgkvrbiagg1sj0lwmjfr6qarjnjwmb9ywdk7598b";
+      generic-lens = notest;
 
       # Test error happened since GHC error message format changed.
       # TODO: investigate and update.
       sandwich = notest;
-
-      string-interpolate = force;
-      tasty = hackage "1.5.4" "0x6khif6n0rzfgkvrbiagg1sj0lwmjfr6qarjnjwmb9ywdk7598b";
-      generic-lens = notest;
 
       proto-lens-setup = github {
         repo = "proto-lens";
