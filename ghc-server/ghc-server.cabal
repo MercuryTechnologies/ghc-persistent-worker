@@ -44,6 +44,7 @@ library
   ghc-options: -O2
   hs-source-dirs: lib
   exposed-modules:
+    GhcServer.Build.Schedule
     GhcServer.Data.BuildCache
     GhcServer.Data.BuildEvent
     GhcServer.Data.Config

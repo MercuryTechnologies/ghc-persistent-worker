@@ -1,11 +1,6 @@
 {-# LANGUAGE CPP #-}
 
-module Internal.Cache.Metadata (
-    addHomeUnitTo,
-    loadCachedDepUnits,
-    loadCachedHomeUnit,
-    readParseGHCArgs,
-  ) where
+module Internal.Cache.Metadata where
 
 import Control.Applicative ((<|>))
 import Control.Concurrent (getNumCapabilities)
