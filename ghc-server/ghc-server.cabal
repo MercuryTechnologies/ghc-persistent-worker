@@ -44,6 +44,7 @@ library
   ghc-options: -O2
   hs-source-dirs: lib
   exposed-modules:
+    GhcClient.Listen
     GhcClient.Run
     GhcServer.Build
     GhcServer.Build.Classify
