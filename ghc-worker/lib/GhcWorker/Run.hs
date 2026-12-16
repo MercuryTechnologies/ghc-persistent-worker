@@ -25,6 +25,7 @@ import Options.Applicative (
   command,
   eitherReader,
   execParser,
+  flag,
   fullDesc,
   header,
   help,
@@ -83,6 +84,13 @@ settingsParser =
       feature <- eitherReader (first unpack . parseFeatureFlag . pack)
       pure (setFeature feature enable)
 
+captureStdioParser :: Parser (Settings -> Settings)
+captureStdioParser =
+  flag id (\ settings -> settings {executorCaptureStdio = True}) (
+    long "executor-capture-stdio"
+    <> help "Attribute the stdout and stderr of persistent executors to their tasks"
+  )
+
 -- | Parser for '--max-bytecode', bounding the loader state size.
 maxBytecodeParser :: Parser (Maybe Int)
 maxBytecodeParser =
@@ -121,12 +129,13 @@ cliOptionsParser :: Parser CliOptions
 cliOptionsParser = do
   serve <- serverSocketFromPath . toOsPath <$> strOption (long "serve" <> metavar "SOCKET" <> help "Socket path for the GHC server")
   settings <- settingsParser
+  captureStdio <- captureStdioParser
   maxBytecode <- maxBytecodeParser
   logConfig <- logConfigParser
   executorRts <- executorRtsParser
   pure CliOptions {
     serve,
-    settings = settings {lazyByteCodeCacheLimit = maxBytecode, logConfig, executorRts}
+    settings = (captureStdio settings) {lazyByteCodeCacheLimit = maxBytecode, logConfig, executorRts}
   }
 
 -- | Options of the @executor@ command.

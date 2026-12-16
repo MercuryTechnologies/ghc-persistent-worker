@@ -27,7 +27,9 @@ data Settings =
     -- | Log levels.
     logConfig :: LogConfig,
     -- | RTS options passed to persistent executor subprocesses spawned by the worker's eval mode.
-    executorRts :: [String]
+    executorRts :: [String],
+    -- | Capture output written to standard handles in executors to send them to the worker.
+    executorCaptureStdio :: Bool
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Binary, FromJSON, ToJSON)
@@ -38,7 +40,8 @@ settingsWithFeatures features =
     features,
     lazyByteCodeCacheLimit = Nothing,
     logConfig = defaultLogConfig,
-    executorRts = defaultExecutorRts
+    executorRts = defaultExecutorRts,
+    executorCaptureStdio = False
   }
 
 -- | The nursery of an executor needs to be much smaller than the compiled-in default of the

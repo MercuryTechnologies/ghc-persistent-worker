@@ -7,6 +7,7 @@ import Data.List.NonEmpty (nonEmpty)
 import Data.Text (Text, unpack)
 import Internal.Evaluation.Hpt (evaluateInHpt)
 import Internal.Executor.Load (evaluateStagedGbc, evictModules)
+import Internal.Executor.Output (Attach)
 import Internal.Executor.Session (Executor)
 import Internal.Log.Logger (loggerForLogAtLevel)
 import Internal.Memory (maxMemoryUsage)
@@ -20,6 +21,7 @@ import Types.Executor.Protocol (
   ExecutorError (..),
   ExecutorTask (..),
   evictionResult,
+  emptyCaptured,
   executorErrorReport,
   )
 import Types.Log (LogConfig (..), Logger (..), TraceId, newLogWith)
@@ -33,6 +35,7 @@ evaluationResult :: [Text] -> Either ExecutorError EvalReport -> IO EvaluationRe
 evaluationResult logMessages result = do
   maxMemory <- maxMemoryUsage
   pure EvaluationResult {
+    captured = emptyCaptured,
     logMessages,
     failure = either Just (const Nothing) result,
     report = report {maxMemory}
@@ -80,14 +83,16 @@ evaluateTask ::
   Logger ->
   MVar WorkerState ->
   Executor ->
+  Attach ->
   ExecutorTask a ->
   IO a
-evaluateTask logger worker executorState = \case
+evaluateTask logger worker executorState attach = \case
   EvaluateHpt task -> do
     logger.setTarget (evaluationTarget task.target (unpack task.expression) task.args.evalTargetName)
     result <- Right <$> evaluateInHpt Env {log = logger, state = worker, args = task.args} task
     evaluationResultFromLogger logger result
   EvaluateGbc args ->
-    evaluationResultFromLogger logger =<< evaluateStagedGbc executorState args
+    evaluationResultFromLogger logger =<< evaluateStagedGbc executorState attach args
   EvictModules homes ->
     evictionResult <$> evictModules executorState (toList homes)
+

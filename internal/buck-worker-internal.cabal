@@ -122,6 +122,7 @@ library
                       Internal.Executor.Evaluation
                       Internal.Executor.Load
                       Internal.Executor.LoaderUpdate
+                      Internal.Executor.Output
                       Internal.Executor.Run
                       Internal.Executor.Session
                       Internal.Executor.Status
@@ -170,6 +171,7 @@ library
                       ghci,
                       hashable,
                       lens,
+                      stm,
                       temporary,
                       text,
                       time,

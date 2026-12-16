@@ -40,6 +40,7 @@ import GHC.Unit.Types (Definite (..), GenUnit (RealUnit), Module, UnitId, mkModu
 import Internal.Cache.Bytecode (unloadModules)
 import Internal.Compat.Gbc (support_Gbc)
 import Internal.Executor.LoaderUpdate (LoaderUpdate (..), evictLoaded, loaderUpdate, updateLoaded)
+import Internal.Executor.Output (Attach, withAttached)
 import Internal.Executor.Session (Executor, ExecutorState (..), attempt, withTemporaryHomeUnit)
 import Internal.State.ExtraLibs (loadLibrary)
 import System.Environment (setEnv)
@@ -190,9 +191,10 @@ loadAndRun var request =
     lift (runMain env request.target entry `finally` flushInterpHandles env)
 
 -- | Handle a request to run precompiled bytecode.
-evaluateStagedGbc :: Executor -> GbcEvaluation -> IO (Either ExecutorError EvalReport)
-evaluateStagedGbc var request =
+-- While it runs, the output of the thread is sent to the caller.
+evaluateStagedGbc :: Executor -> Attach -> GbcEvaluation -> IO (Either ExecutorError EvalReport)
+evaluateStagedGbc var attach request =
   runExceptT do
     unless support_Gbc do
       throwE (LoadFailed "Staged GBC evaluation requires a GHC with the GBC backport")
-    ExceptT (loadAndRun var request)
+    ExceptT (withAttached attach (loadAndRun var request))

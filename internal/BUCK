@@ -57,6 +57,7 @@ haskell_library(
         "//haskell:ghci",
         "//haskell:hashable",
         "//haskell:lens",
+        "//haskell:stm",
         "//haskell:temporary",
         "//haskell:text",
         "//haskell:time",

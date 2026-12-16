@@ -31,6 +31,7 @@ import Types.Evaluation.Report (
   evalStderr,
   )
 import Types.Executor.Protocol (
+  Captured (..),
   EvaluationResult (..),
   ExecutorTask (..),
   ExecutorsError (..),
@@ -70,6 +71,8 @@ executorReport logger = \case
   Left err ->
     pure (evalAborted (displayExecutorsError err))
   Right result -> do
+    logger.info result.captured.stdout
+    logger.info result.captured.stderr
     for_ result.logMessages logger.info
     pure result.report
 

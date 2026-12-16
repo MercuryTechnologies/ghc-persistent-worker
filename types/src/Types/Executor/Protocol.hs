@@ -43,6 +43,13 @@ withResultCodec = \case
   EvaluateGbc _ -> \ r -> r
   EvictModules _ -> \ r -> r
 
+-- | Record the output captured during a task in its result, if the result has a place for it.
+withCaptured :: Captured -> ExecutorTask a -> a -> a
+withCaptured captured = \case
+  EvaluateHpt _ -> \ result -> result {captured}
+  EvaluateGbc _ -> \ result -> result {captured}
+  EvictModules _ -> id
+
 -- | A task with its result type hidden, for the wire.
 data SomeExecutorTask where
   SomeExecutorTask :: ExecutorTask a -> SomeExecutorTask
@@ -120,9 +127,23 @@ executorErrorReport :: ExecutorError -> EvalReport
 executorErrorReport err =
   evalAborted ("Executor failed: " <> showText err)
 
+-- | What an evaluation wrote to the process-global stdout and stderr handles.
+data Captured =
+  Captured {
+    stdout :: Text,
+    stderr :: Text
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (ToJSON, FromJSON)
+
+emptyCaptured :: Captured
+emptyCaptured =
+  Captured {stdout = "", stderr = ""}
+
 -- | The result of the @Evaluate@ method of the gRPC service @executor@.
 data EvaluationResult =
   EvaluationResult {
+    captured :: Captured,
     -- | Messages the handler sent to the logger.
     logMessages :: [Text],
     -- | The reason the task couldn't be started, if any, which is also reflected in the report.

@@ -199,6 +199,7 @@
           "ghci"
           "hashable"
           "lens"
+          "stm"
           "temporary"
           "text"
           "time"
