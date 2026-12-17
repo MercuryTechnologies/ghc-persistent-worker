@@ -149,6 +149,7 @@ expected1 base =
     units = Just [baseUnit base, unitNamed "unit1"]
   }
   where
+    imports1 :: String -> Imports
     imports1 = \case
       "U1M1" -> normalImports [(base, "Prelude")]
       _ -> normalImports [(base, "Prelude"), (unit1, "U1M1")]
@@ -187,6 +188,7 @@ expected2 base oneshot =
   where
     -- In one-shot mode, unit1 is outside the build, and its module comes from
     -- U2M2's own imports rather than from an edge, under the same unit.
+    imports2 :: String -> Imports
     imports2 = \case
       "U2M1" -> normalImports [(base, "Prelude")]
       _ -> normalImports [(base, "Prelude"), (unit1, "U1M2"), (unit2, "U2M1")]

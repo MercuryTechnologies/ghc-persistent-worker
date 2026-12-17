@@ -95,6 +95,7 @@ import Test.Source (writeProjectSources)
 import Test.Tasty (TestTree, testGroup)
 import Types.Env (Env (..))
 import Types.Args (Args (..))
+import Types.Args qualified as Args
 import Types.CachedDeps (CachedModule (..), JsonFs (..))
 import Types.Imports (Import (..), importsToList)
 import Types.FeatureFlags (Feature (..))
@@ -378,7 +379,7 @@ levelError result = 28914 `elem` failureCodes result
 noIncrModGraph :: TestEnv -> TestEnv
 noIncrModGraph testEnv =
   testEnv {
-    baseArgs = testEnv.baseArgs {settings = setFeature FeatureIncrModGraph False testEnv.baseArgs.settings}
+    baseArgs = testEnv.baseArgs {Args.settings = setFeature FeatureIncrModGraph False testEnv.baseArgs.settings}
   }
 
 test_levelResume :: TestTree
