@@ -78,7 +78,7 @@ metadataTempSession =
 -- DB arguments for dependencies.
 --
 -- The unit enters the session without its @-l@ options, which
--- 'prepareMetadataSession' records in the state instead.
+-- 'computeMetadata' records in the state instead.
 -- See "Internal.State.ExtraLibs".
 addHomeUnit :: DynFlags -> Ghc UnitId
 addHomeUnit dflags = do
@@ -101,12 +101,7 @@ prepareMetadataSession env dflags = do
   modifySession \ hsc_env -> loadState hsc_env state.make
   unit <- addHomeUnit dflags
   setActiveUnit unit
-  unless env.args.isBinary storeNewUnit
   pure unit
-  where
-    storeNewUnit = withSession \ hsc_env ->
-      liftIO $ updateMakeStateVar env.state $
-        recordExtraLibs (hscActiveUnitId hsc_env) dflags . insertUnitEnv hsc_env
 
 setActiveUnit :: UnitId -> Ghc ()
 setActiveUnit unit = modifySession (hscUpdateLoggerFlags . hscSetActiveUnitId unit)
@@ -205,9 +200,17 @@ computeMetadata events env = do
             events.publish \ requestId -> CompileStart {target = uiTarget, debuggable = False, process = False, requestId}
         settings <- (.settings) <$> liftIO (readMVar env.state)
         module_graph <- writeMetadata env.args staticUnits (fst <$> srcs)
+        hsc_env <- getSession
         liftIO do
+          -- The unit and its module graph nodes enter the state in one step.
+          -- A request that restores cached units skips the units of the
+          -- state's home unit graph, so a unit stored there before its nodes
+          -- would leave that request with a module graph that lacks them.
           unless (transientUnit env) do
-            updateMakeStateVar env.state (storeModuleGraph (featureOn FeatureIncrModGraph settings) module_graph)
+            updateMakeStateVar env.state $
+              storeModuleGraph (featureOn FeatureIncrModGraph settings) module_graph
+              . recordExtraLibs (hscActiveUnitId hsc_env) dflags
+              . insertUnitEnv hsc_env
           for_ dflags.stubDir \ stubdir -> do
             env.log.debug ("Creating stubdir: " <> Text.pack stubdir)
             createDirectoryIfMissing False stubdir

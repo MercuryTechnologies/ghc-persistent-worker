@@ -150,8 +150,11 @@ data MakeState =
     -- that module.
     fixedNodeFlags :: FixedNodeFlags,
 
-    -- | The unit environment for a specific unit is inserted into the shared home unit graph at the beginning of the
-    -- metadata step, constructed from the dependency specifications provided by Buck.
+    -- | The unit environment for a specific unit is constructed from the
+    -- dependency specifications provided by Buck. The metadata step inserts it
+    -- into the shared home unit graph at its end, in the same state update as
+    -- the unit's module graph nodes, since requests restoring cached units
+    -- skip every unit that is already in this graph.
     -- After compilation of a module, its 'HomeUnitInfo' is inserted into the home package table contained in its unit's
     -- unit environment.
     hug :: HomeUnitGraph,
