@@ -35,19 +35,6 @@ import Test.Tasty (
   includingOptions,
   )
 
--- | Some tests require our GHC patches.
-fullTest :: Bool
-
-#if defined(MWB)
-
-fullTest = True
-
-#else
-
-fullTest = False
-
-#endif
-
 -- | The bytecode cache is only populated when GHC provides the @hsc_linkables@ hook.
 byteCodeCacheTests :: [TestTree]
 
@@ -83,10 +70,10 @@ testsGeneral =
   <>
   byteCodeCacheTests
   <>
-  if fullTest then [
+  [
     BuildPlanTest.Test1.test_buildPlan,
     BuildPlanTest.Test2.test_buildPlan
-  ] else []
+  ]
 
 tests :: TestTree
 tests =

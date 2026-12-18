@@ -14,8 +14,11 @@ import qualified Data.Set as Set
 import Data.Set (Set)
 import Data.String (fromString)
 import GHC (DynFlags (..), Ghc, GhcMode (..), ModuleName, Target (..), getSession, mkModuleName)
-import GHC.Driver.Env (HscEnv (..))
+import GHC.Data.FastString (fsLit)
+import GHC.Driver.Env (HscEnv (..), hsc_units)
 import GHC.Unit (UnitId, stringToUnitId)
+import GHC.Unit.Info (PackageName (..))
+import GHC.Unit.State (lookupPackageName)
 import Hedgehog (TestT, evalMaybe, (===))
 import Internal.BuildPlan (buildPlanForTargets)
 import Internal.DynFlags (modifyActiveUnitFlags)
@@ -46,11 +49,21 @@ jui = JsonFs . stringToUnitId
 unitNamed :: String -> ImportUnit
 unitNamed name = ImportUnit {unitId = jui name, package = fromString name}
 
--- | Imports at the normal level, not from boot files, as unit and module names.
-normalImports :: [(String, String)] -> Imports
+-- | The unit of the package @base@. Its unit id differs between compilers:
+-- @base@ for a GHC that wires in @base@, and versioned, like
+-- @base-4.22.0.0-491e@, for GHC 9.14, which wires in @ghc-internal@ instead.
+baseUnit :: UnitId -> ImportUnit
+baseUnit base = ImportUnit {unitId = JsonFs base, package = "base"}
+
+-- | The unit id of @base@ in a session.
+baseUnitId :: HscEnv -> TestT IO UnitId
+baseUnitId hsc_env = evalMaybe (lookupPackageName (hsc_units hsc_env) (PackageName (fsLit "base")))
+
+-- | Imports at the normal level, not from boot files, as units and module names.
+normalImports :: [(UnitId, String)] -> Imports
 normalImports =
   foldMap \ (unit, name) ->
-    singleImport (jui unit) Import {name = jmn name, level = NormalLevel, boot = False}
+    singleImport (JsonFs unit) Import {name = jmn name, level = NormalLevel, boot = False}
 
 unit1 :: UnitId
 unit1 = stringToUnitId "unit1"
@@ -107,8 +120,8 @@ writeDummies tmp UnitSpec {modules} =
   liftIO $ for_ modules \ ModuleSpec {name, boot} ->
     writeFile (dummyPath tmp name boot) ""
 
-expected1 :: BuildPlanSchema
-expected1 =
+expected1 :: UnitId -> BuildPlanSchema
+expected1 base =
   BuildPlanSchema {
     exposed_modules = Just ["U1M1", "U1M2"],
     module_graph = Just [
@@ -133,15 +146,15 @@ expected1 =
       ("U1M2", CachedModule {source = toOsPath "U1M2.hs", flags = [], imports = imports1 "U1M2"})
     ],
     imports = Just [("U1M1", imports1 "U1M1"), ("U1M2", imports1 "U1M2")],
-    units = Just [unitNamed "base", unitNamed "unit1"]
+    units = Just [baseUnit base, unitNamed "unit1"]
   }
   where
     imports1 = \case
-      "U1M1" -> normalImports [("base", "Prelude")]
-      _ -> normalImports [("base", "Prelude"), ("unit1", "U1M1")]
+      "U1M1" -> normalImports [(base, "Prelude")]
+      _ -> normalImports [(base, "Prelude"), (unit1, "U1M1")]
 
-expected2 :: Bool -> BuildPlanSchema
-expected2 oneshot =
+expected2 :: UnitId -> Bool -> BuildPlanSchema
+expected2 base oneshot =
   BuildPlanSchema {
     exposed_modules = Just ["U2M1", "U2M2"],
     module_graph = Just [
@@ -169,14 +182,14 @@ expected2 oneshot =
       ("U2M2", CachedModule {source = toOsPath "U2M2.hs", flags = [], imports = imports2 "U2M2"})
     ],
     imports = Just [("U2M1", imports2 "U2M1"), ("U2M2", imports2 "U2M2")],
-    units = Just [unitNamed "base", unitNamed "unit1", unitNamed "unit2"]
+    units = Just [baseUnit base, unitNamed "unit1", unitNamed "unit2"]
   }
   where
     -- In one-shot mode, unit1 is outside the build, and its module comes from
     -- U2M2's own imports rather than from an edge, under the same unit.
     imports2 = \case
-      "U2M1" -> normalImports [("base", "Prelude")]
-      _ -> normalImports [("base", "Prelude"), ("unit1", "U1M2"), ("unit2", "U2M1")]
+      "U2M1" -> normalImports [(base, "Prelude")]
+      _ -> normalImports [(base, "Prelude"), (unit1, "U1M2"), (unit2, "U2M1")]
 
 runBuildPlan :: NonEmpty Target -> Ghc (BuildPlan, HscEnv)
 runBuildPlan targets = do
@@ -205,22 +218,24 @@ test_buildPlan_make =
       tmp <- liftIO tmpResource
       writeDummies tmp unit2Spec
       state <- liftIO $ newState defaultSettings
-      testUnit1 tmp state
-      testUnit2 tmp state
+      base <- testUnit1 tmp state
+      testUnit2 tmp state base
   where
     testUnit1 tmp state = do
       targets <- liftIO $ fileUnitTargets (tmp </> "src") unit1Spec
       (plan1, hsc_env1) <- persistentSession state (ghcOptions unit1 []) (runBuildPlan targets)
-      expected1 === normalize plan1.json
+      base <- baseUnitId hsc_env1
+      expected1 base === normalize plan1.json
       persist state plan1 hsc_env1
+      pure base
 
-    testUnit2 tmp state = do
+    testUnit2 tmp state base = do
       (plan2, _) <- evalMaybe =<< liftIO do
         sessionWithDebugLog state (emptyArgs []) {ghcOptions = ghcOptions unit2 [(unit1, Nothing)]} \ env ->
           withDynFlags \ dflags _ -> do
             _ <- prepareMetadataSession env dflags
             runBuildPlan (pureUnitTargets tmp unit2Spec)
-      expected2 False === normalize plan2.json
+      expected2 base False === normalize plan2.json
 
     persist state plan hsc_env =
       liftIO do
@@ -237,19 +252,21 @@ test_buildPlan_oneshot =
     unitTest "build plan JSON with package DBs" do
       tmp <- liftIO tmpResource
       writeDummies tmp unit2Spec
-      testUnit1 tmp
+      base <- testUnit1 tmp
       unit1Db <- setupDb tmp
-      testUnit2 tmp unit1Db
+      testUnit2 tmp unit1Db base
   where
     testUnit1 tmp = do
       targets <- liftIO $ fileUnitTargets (tmp </> "src") unit1Spec
-      (plan1, _) <- transientSession (ghcOptions unit1 []) (runBuildPlan targets)
-      expected1 === normalize plan1.json
+      (plan1, hsc_env1) <- transientSession (ghcOptions unit1 []) (runBuildPlan targets)
+      base <- baseUnitId hsc_env1
+      expected1 base === normalize plan1.json
+      pure base
 
-    testUnit2 tmp unit1Db = do
+    testUnit2 tmp unit1Db base = do
       (plan2, _) <-
         transientSession (ghcOptions unit2 [(unit1, Just unit1Db)]) (runBuildPlan (pureUnitTargets tmp unit2Spec))
-      expected2 True === normalize plan2.json
+      expected2 base True === normalize plan2.json
 
     setupDb tmp =
       liftIO $ createEmptyHomeUnitDb unit1Spec (tmp </> "unit1") ["U1M1", "U1M2"]
