@@ -178,9 +178,13 @@ in {
 
   package-sets.mercury-ghc9141 = {
     compiler = "mercury-ghc9141";
-    overrides = api@{hackage, force, notest, ...}: let
+    overrides = api@{hackage, force, notest, nodoc, ...}: let
       github = mkGithub api;
     in {
+      # No Haddock for any package. Parallel haddock (-j$NIX_BUILD_CORES from
+      # nixpkgs) hangs on packages such as call-stack under GHC 9.14, and nothing
+      # here reads dependency docs.
+      __all = nodoc;
       base64 = force;
       bitwise = force;
       brick = force;
