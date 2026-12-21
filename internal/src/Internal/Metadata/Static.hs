@@ -21,19 +21,13 @@ import GHC.Unit (GenericUnitInfo (..), PackageId (..), PackageName (..), UnitDat
 import GHC.Unit.Env (UnitEnv (..))
 import GHC.Unit.Finder (initFinderCache)
 import GHC.Unit.State (UnitIndex (..))
-import System.OsPath.Extra (fromOsPath)
+import System.OsPath.Extra (fromOsPath, toOsPath)
 import Types.CachedDeps (CachedBuildPlan (..), JsonFs (..))
 
 #else
 
 import GHC (GhcException (..))
 import GHC.Utils.Panic (throwGhcExceptionIO)
-
-#endif
-
-#if !MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) || defined(GBC)
-
-import System.OsPath.Extra (toOsPath)
 
 #endif
 
@@ -68,11 +62,7 @@ readStaticUnits (CachedBuildPlans units) =
 staticUnitDatabase :: [(UnitId, [ModuleName])] -> UnitDatabase UnitId
 staticUnitDatabase units =
   UnitDatabase {
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
-    unitDatabasePath = "<static-dep-units>",
-#else
     unitDatabasePath = toOsPath "<static-dep-units>",
-#endif
     unitDatabaseUnits = [staticUnitInfo unit modules | (unit, modules) <- units]
   }
 

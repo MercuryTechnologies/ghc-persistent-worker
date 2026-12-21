@@ -50,12 +50,6 @@ import Internal.State.UnitIndex.Update (Provider (..), Providers, unitOverrides,
 import Prelude hiding ((<>))
 import System.OsPath.Extra (OsPath)
 
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
-
-import System.OsPath.Extra (encodeUtf)
-
-#endif
-
 import Types.State.Make (MakeState (..))
 
 enableSharedProviders :: Bool
@@ -191,12 +185,7 @@ readDatabasesShared ref logger _ cfg = do
         else do
           db <- readUnitDatabase logger cfg path
           pure (z, db)
-#if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0) && !defined(GBC)
-    confs' <- traverse encodeUtf confs
-    (newDatabases, dbs) <- mapAccumM loadDb state.databases confs'
-#else
     (newDatabases, dbs) <- mapAccumM loadDb state.databases confs
-#endif
     pure (state {databases = newDatabases}, dbs)
 
 -- | Handler for 'computeProviders' that splits module name providers into a shared map of 'Provider' and more granular
