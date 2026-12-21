@@ -13,7 +13,6 @@ import Data.Word (Word64)
 import qualified GHC
 import GHC.Generics (Generic)
 import GHC.Unit (Module, UnitId, mkModuleName, moduleName, moduleNameString, moduleUnitId, stringToUnitId, unitIdString)
-import Types.FeatureFlags (Feature)
 import Types.Settings (Settings)
 import qualified Types.Target as Worker
 import Types.Target (ModuleTarget (..), TargetSpec, UnitTarget (..))
@@ -165,8 +164,6 @@ data ApiRequest a where
   TriggerTask :: { trigger :: TaskTrigger } -> ApiRequest ()
   EvictBytecode :: { target :: Target } -> ApiRequest ()
   Clean :: { target :: Target } -> ApiRequest ()
-  -- | Toggle a 'Feature' in the state.
-  ToggleFeature :: { feature :: Feature } -> ApiRequest ()
   -- | Terminate an executor subprocess.
   TerminateExecutor :: { executor :: ExecutorId } -> ApiRequest ()
 
@@ -184,8 +181,6 @@ instance ToJSON SomeApiRequest where
       tagged "EvictBytecode" ["target" .= toJSON target]
     Clean {target} ->
       tagged "Clean" ["target" .= toJSON target]
-    ToggleFeature {feature} ->
-      tagged "ToggleFeature" ["feature" .= toJSON feature]
     TerminateExecutor {executor} ->
       tagged "TerminateExecutor" ["executor" .= toJSON executor]
     where
@@ -204,9 +199,6 @@ instance FromJSON SomeApiRequest where
         "Clean" -> do
           target <- o .: "target"
           pure (SomeApiRequest Clean {target})
-        "ToggleFeature" -> do
-          feature <- o .: "feature"
-          pure (SomeApiRequest ToggleFeature {feature})
         "TerminateExecutor" -> do
           executor <- o .: "executor"
           pure (SomeApiRequest TerminateExecutor {executor})

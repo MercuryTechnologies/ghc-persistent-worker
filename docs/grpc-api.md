@@ -33,7 +33,7 @@ A control request. The payload is an `ApiRequest` as a JSON object whose `tag` n
 request, and the response's payload is an `ApiResponse`:
 
 ```json
-{"tag": "ToggleFeature", "feature": "FeatureInstrument"}
+{"tag": "TriggerTask", "trigger": {"target": TARGET, "task": {"tag": "Metadata"}}}
 {"tag": "ApiSuccess", "payload": []}
 {"tag": "ApiFailure", "message": "Cleaning not supported"}
 ```
@@ -45,7 +45,6 @@ A payload that doesn't decode gets an `ApiFailure` too.
 | `TriggerTask`       | `trigger`  | Fails for every task, not supported yet   |
 | `EvictBytecode`     | `target`   | Fails, not supported yet                  |
 | `Clean`             | `target`   | Fails, not supported yet                  |
-| `ToggleFeature`     | `feature`  | Turns the feature on if off, or off if on |
 | `TerminateExecutor` | `executor` | Fails, not supported by this worker       |
 
 A `trigger` is a `TaskTrigger`, `{"target": TARGET, "task": TASK}`. A task is one of

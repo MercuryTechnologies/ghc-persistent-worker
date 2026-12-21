@@ -139,7 +139,6 @@ runCommand mchan build env project = \case
   TriggerTask trigger -> ApiSuccess () <$ triggerTask mchan build project trigger
   EvictBytecode _ -> pure (ApiFailure "Evicting bytecode not supported")
   Clean target -> runClean build env target
-  ToggleFeature {feature} -> ApiSuccess () <$ Worker.toggleFeature env.stateVar feature
   TerminateExecutor {} -> pure (ApiFailure "The server does not manage executors.")
 
 -- | Implementation of the 'Api' RPC.
