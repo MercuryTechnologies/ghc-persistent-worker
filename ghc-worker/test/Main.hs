@@ -23,6 +23,7 @@ import ProjectBuildTest (test_projectBuild)
 import Resource.BasicTest (test_resources)
 import ScheduleTest (test_sortScheduleOrder)
 import SettingsTest (test_settings)
+import SpliceMetadataTest (test_spliceNextToMetadata)
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Data.Env (testConfigOptions)
 import Test.Tasty (
@@ -63,6 +64,7 @@ testsGeneral =
     test_sortScheduleOrder,
     test_projectBuild,
     test_buildTh,
+    test_spliceNextToMetadata,
     test_extUnitResume,
     test_levelResume,
     test_extraLibs
