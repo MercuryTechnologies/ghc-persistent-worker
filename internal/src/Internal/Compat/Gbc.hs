@@ -28,6 +28,8 @@ import Types.Compat.Gbc (HomeByteCode)
 
 #if defined(GBC)
 
+import Data.Functor ((<&>))
+import Data.List (isSuffixOf)
 import GHC.ByteCode.Serialize (readBinByteCode)
 import GHC.Driver.Main (initWholeCoreBindings)
 import GHC.Linker.Types (
@@ -43,6 +45,8 @@ import GHC.Types.SourceError (initSourceErrorContext)
 import GHC.Unit.Home.ModInfo (HomeModLinkable (..))
 import GHC.Unit.Module.Status (RecompBytecodeLinkable (..), RecompLinkables (..))
 import GHC.Unit.Types (GenModule (..), interactiveUnit)
+import Language.Haskell.Syntax.Module.Name (moduleNameSlashes)
+import System.FilePath ((<.>), (</>))
 
 #else
 
@@ -71,6 +75,13 @@ throwErrorsFor :: MonadIO m => DynFlags -> Messages GhcMessage -> m a
 
 -- | Setters for the bytecode file suffix and directory options, @-gbcsuf@ and @-gbcdir@, if GHC supports them.
 setBytecodeSuf, setBytecodeDir :: Maybe (String -> DynFlags -> DynFlags)
+
+-- | The path of a home module's bytecode file (@.gbc@) below the unit's @-gbcdir@, as GHC's
+-- finder derives it.
+--
+-- 'Nothing' for a unit without @-gbcdir@, for a boot module, which has no code, and for a GHC
+-- without bytecode artifacts.
+canonicalBytecodePath :: DynFlags -> ModuleName -> Maybe FilePath
 
 -- | 'Usage's store hashes for transitive dependencies on modules from which the dependent actually uses names.
 -- With GBC, those hash the bytecode instead of interfaces.
@@ -132,6 +143,12 @@ setBytecodeSuf = Just \ bytecodeSuf d -> d {bytecodeSuf}
 
 setBytecodeDir = Just \ v d -> d {bytecodeDir = Just v}
 
+canonicalBytecodePath dflags name
+  | "-boot" `isSuffixOf` slashes = Nothing
+  | otherwise = bytecodeDir dflags <&> \ dir -> dir </> slashes <.> bytecodeSuf dflags
+  where
+    slashes = moduleNameSlashes name
+
 pattern UsageHomeModuleCode name uid hash <-
   UsageHomeModuleBytecode {usg_mod_name = name, usg_unit_id = uid, usg_bytecode_hash = hash}
   where
@@ -170,6 +187,8 @@ throwErrorsFor _ = throwErrors
 setBytecodeSuf = Nothing
 
 setBytecodeDir = Nothing
+
+canonicalBytecodePath _ _ = Nothing
 
 pattern UsageHomeModuleCode name uid hash <-
   UsageHomeModuleInterface {usg_mod_name = name, usg_unit_id = uid, usg_iface_hash = hash}

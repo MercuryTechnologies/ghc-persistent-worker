@@ -4,7 +4,7 @@ module GhcWorker.CompileResult where
 
 import Data.Foldable (for_)
 import Data.Int (Int32)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (catMaybes, maybeToList)
 import qualified Data.Set as Set
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Unit.Env (UnitEnv (..))
@@ -15,7 +15,7 @@ import GHC.Unit.Module.Deps (Usage (..))
 import GHC.Unit.Module.ModIface (ModIface, mi_usages)
 import Internal.AbiHash (AbiHash (..))
 import Internal.Cache.Hpt (canonicalInterfacePath)
-import Internal.Compat.Gbc (pattern UsageHomeModuleCode)
+import Internal.Compat.Gbc (canonicalBytecodePath, pattern UsageHomeModuleCode)
 import System.OsPath.Extra (fromOsPath)
 import Types.BuckArgs (BuckArgs (..))
 
@@ -52,7 +52,7 @@ data CompileResult =
 -- tracked separately in those rules.
 usedDepFiles :: HscEnv -> ModIface -> [FilePath]
 usedDepFiles hsc_env iface =
-  Set.toAscList $ Set.fromList $ mapMaybe fileForUsage usages
+  Set.toAscList $ Set.fromList $ concatMap filesForUsage usages
   where
 #if MIN_VERSION_GLASGOW_HASKELL(9,14,0,0)
     usages = case mi_usages iface of
@@ -62,17 +62,24 @@ usedDepFiles hsc_env iface =
     usages = mi_usages iface
 #endif
 
-    fileForUsage = \case
-      UsagePackageModule {usg_mod} -> abiHashFileOf usg_mod
-      UsageHomeModule {usg_mod_name, usg_unit_id} -> abiHashFile usg_unit_id usg_mod_name
+    filesForUsage = \case
+      UsagePackageModule {usg_mod} -> maybeToList (abiHashFileOf usg_mod)
+      UsageHomeModule {usg_mod_name, usg_unit_id} ->
+        maybeToList (abiHashFile usg_unit_id usg_mod_name)
       -- This includes the TH case where GHC compares mi_iface_hash, not just the ABI.
       -- -fprefer-byte-code is required for correctness.
-      UsageHomeModuleCode usg_mod_name usg_unit_id _ -> interfaceFile usg_unit_id usg_mod_name
-      UsageMergedRequirement {usg_mod} -> abiHashFileOf usg_mod
+      --
+      -- A GHC with bytecode artifacts compares the hash of the module's bytecode
+      -- instead, which a unit with -gbcdir keeps in a file of its own. A change
+      -- to a function body can then leave the interface as it was, so the
+      -- bytecode file is named as well.
+      UsageHomeModuleCode usg_mod_name usg_unit_id _ ->
+        catMaybes [interfaceFile usg_unit_id usg_mod_name, bytecodeFile usg_unit_id usg_mod_name]
+      UsageMergedRequirement {usg_mod} -> maybeToList (abiHashFileOf usg_mod)
       -- We assume that addDependentFiles are correctly tracked separately as srcs_deps in the buck2 rules.
       -- At the time of writing, adding additional paths causes errors when these
       -- paths are not relative or contain . and ..
-      UsageFile {} -> Nothing
+      UsageFile {} -> []
 
     abiHashFileOf m = abiHashFile (toUnitId (moduleUnit m)) (Mod.moduleName m)
 
@@ -81,6 +88,10 @@ usedDepFiles hsc_env iface =
     interfaceFile uid name = do
       home <- unitEnv_lookup_maybe uid hsc_env.hsc_unit_env.ue_home_unit_graph
       fromOsPath <$> canonicalInterfacePath (homeUnitEnv_dflags home) name
+
+    bytecodeFile uid name = do
+      home <- unitEnv_lookup_maybe uid hsc_env.hsc_unit_env.ue_home_unit_graph
+      canonicalBytecodePath (homeUnitEnv_dflags home) name
 
 writeResult :: BuckArgs -> Maybe AbiHash -> [FilePath] -> IO ()
 writeResult args abiHash depFiles = do
