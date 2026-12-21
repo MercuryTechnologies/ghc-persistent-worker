@@ -5,11 +5,12 @@ load(
     "cpp_flags_when",
     "extension_flags",
     "flag_set",
+    "ghc914_flags",
 )
 
 flags = select({
     "root//constraints/ghc:ghc_version[ghc910]": ["mwb"],
-    "root//constraints/ghc:ghc_version[ghc914]": [],
+    "root//constraints/ghc:ghc_version[ghc914]": ghc914_flags([]),
 })
 
 flag_config = {
