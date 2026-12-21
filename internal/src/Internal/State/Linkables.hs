@@ -10,10 +10,12 @@ import Types.State (WorkerState)
 #if defined(LINKABLES)
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (modifyMVar, modifyMVar_)
+import Control.Concurrent (modifyMVar, modifyMVar_, readMVar)
+import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Maybe (MaybeT (..))
 import Data.Foldable (traverse_)
+import Data.Maybe (isNothing)
 import GHC (Module)
 import GHC.Driver.Env (hscInterp)
 import GHC.Driver.Env.Types (HscEnv (..))
@@ -29,13 +31,14 @@ import GHC.Unit.Finder.Types (InstalledFindResult (..))
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
 import GHC.Unit.Home.PackageTable (addHomeModInfoToHpt)
-import GHC.Unit.Module.Location (ModLocation)
+import GHC.Unit.Module.Location (ModLocation, ml_hi_file)
 import GHC.Unit.Module.ModIface (mi_module)
 import GHC.Unit.Types (toUnitId)
-import GHC.Utils.Outputable (parens, ppr, (<+>))
+import GHC.Utils.Outputable (empty, parens, ppr, text, vcat, (<+>))
 import Internal.Cache.Bytecode (touchBcoCache)
 import Internal.Cache.Hpt (loadCachedByteCodeFrom, reloadIfaceFromDisk)
 import Internal.Compat.Gbc (
+  bytecodeFile,
   loadByteCodeFile,
   )
 import Internal.Compat.Gbc.Linkables (
@@ -134,7 +137,10 @@ lazyLoadByteCode logger stateVar hsc_env hmi = do
 -- | If the link target is a home module that's missing bytecode (because it was restored from cache), load it from the
 -- interface into the HPT and store it in the returned value.
 -- 'selectLinkDeps' will then choose the bytecode for linking.
--- If the interface does not contain Core bindings, this will not have an effect.
+--
+-- A module that is left with neither bytecode nor an object linkable cannot be linked.
+-- GHC's linker would panic on it, so this fails first, with an error that names the
+-- module and the files that were consulted.
 addLazyByteCode ::
   Logger ->
   MVar WorkerState ->
@@ -144,8 +150,26 @@ addLazyByteCode ::
 addLazyByteCode logger stateVar hsc_env = \case
   hmi@HomeModInfo {hm_linkable = HomeModLinkable {homeMod_bytecode = Nothing}} -> do
     homeMod_bytecode <- lazyLoadByteCode logger stateVar hsc_env hmi
+    when (isNothing homeMod_bytecode && isNothing hmi.hm_linkable.homeMod_object) do
+      missingLinkable stateVar hsc_env (mi_module hmi.hm_iface)
     pure hmi {hm_linkable = hmi.hm_linkable {homeMod_bytecode}}
   hmi -> pure hmi
+
+-- | Fail a link that needs a home module for which the worker has no code.
+--
+-- This is the case when the module was restored from a cache that has its interface
+-- without Core bindings and lacks its bytecode file.
+missingLinkable :: MVar WorkerState -> HscEnv -> Module -> IO a
+missingLinkable stateVar hsc_env module_ = do
+  state <- readMVar stateVar
+  result <- findExactModuleIn hsc_env state.make.hug (toUnitId <$> module_)
+  location <- requireLocation hsc_env module_ result
+  workerErrorIO hsc_env $ vcat [
+    "Cannot link" <+> ppr module_ <+> "because the worker has neither bytecode nor object code for it.",
+    maybe empty (\ file -> "Its bytecode file" <+> text file <+> "could not be loaded.")
+      (bytecodeFile location),
+    "Its interface" <+> text (ml_hi_file location) <+> "has no Core bindings."
+    ]
 
 -- | Load the extra libraries of the units of the given modules.
 --

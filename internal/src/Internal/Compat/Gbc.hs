@@ -112,6 +112,9 @@ interfaceLocation ifaceFile =
 -- | The modification time of a module's interface file, if it exists.
 interfaceTime :: ModLocation -> IO (Maybe UTCTime)
 
+-- | The bytecode file (@.gbc@) of a module's location, if GHC has bytecode artifacts.
+bytecodeFile :: ModLocation -> Maybe FilePath
+
 -- | Load a home module's bytecode from its bytecode file (@.gbc@), which GHCs with bytecode objects write instead of
 -- Core bindings in the interface when @-fbyte-code-and-object-code@ is enabled.
 -- Older GHCs don't support this, so the result is always 'Nothing'.
@@ -157,6 +160,8 @@ pattern UsageHomeModuleCode name uid hash <-
 
 interfaceTime location = modificationTimeIfExists (ml_hi_file_ospath location)
 
+bytecodeFile location = Just (ml_bytecode_file location)
+
 loadByteCodeFile hsc_env location module_ =
   modificationTimeIfExists (ml_bytecode_file_ospath location) >>= traverse \ time ->
     Linkable time module_ <$> readBinByteCode hsc_env (ml_bytecode_file location)
@@ -197,6 +202,8 @@ pattern UsageHomeModuleCode name uid hash <-
       UsageHomeModuleInterface {usg_mod_name = name, usg_unit_id = uid, usg_iface_hash = hash}
 
 interfaceTime location = modificationTimeIfExists (ml_hi_file location)
+
+bytecodeFile _ = Nothing
 
 loadByteCodeFile _ _ _ = pure Nothing
 
