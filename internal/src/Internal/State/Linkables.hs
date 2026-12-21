@@ -40,6 +40,7 @@ import Internal.Compat.Gbc (
 import Internal.Compat.Gbc.Linkables (
   ResolvedLinkDeps,
   findExactModuleIn,
+  linkDepsBcoUsage,
   resolveHomeLinkDeps,
   )
 import Internal.Error (workerErrorIO)
@@ -177,14 +178,8 @@ linkablesSelect ::
   IO LinkDeps
 linkablesSelect stateVar opts interp srcSpan resolved = do
   deps <- selectLinkDeps opts interp srcSpan resolved
-#if defined(GBC)
-  -- The linkables in the link dependencies don't carry bytecode with GBC, so they aren't tracked yet.
   modifyMVar_ stateVar \ state ->
-    pure state {make = touchBcoCache [] state.make}
-#else
-  modifyMVar_ stateVar \ state ->
-    pure state {make = touchBcoCache deps.ldAllLinkables state.make}
-#endif
+    pure state {make = touchBcoCache (linkDepsBcoUsage deps) state.make}
   pure deps
 
 newLinkables ::

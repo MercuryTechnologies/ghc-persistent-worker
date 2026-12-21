@@ -10,7 +10,6 @@ import Data.Map.Strict qualified as M
 import Data.Set qualified as S
 import GHC (ModuleGraph, ModuleName, emptyMG)
 import GHC.Data.Graph.Directed (Node)
-import GHC.Linker.Types (Linkable)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Unit.Env (HomeUnitGraph)
 import GHC.Unit.Module.Graph (ModuleGraphNode, NodeKey)
@@ -100,7 +99,6 @@ emptyEModuleGraph = EModuleGraph
 -- | Loader state tracking metadata for a single 'Linkable'.
 data BcoCacheEntry =
   BcoCacheEntry {
-    linkable :: Linkable,
     -- | A measure for the age of this entry, representing the value of 'bcoAccessCounter' at the time it was last used.
     lastAccess :: Int,
     -- | The number of BCOs contained in the linkable, used as a proxy for size.
