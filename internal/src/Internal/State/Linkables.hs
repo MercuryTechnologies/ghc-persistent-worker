@@ -24,6 +24,7 @@ import GHC.Linker.Types (LinkDeps, Linkables (Linkables), LoaderState)
 import GHC.Runtime.Interpreter (Interp)
 import GHC.Types.SrcLoc (SrcSpan)
 import GHC.Unit (moduleUnitId)
+import GHC.Unit.Env (UnitEnv (..))
 import GHC.Unit.Finder.Types (InstalledFindResult (..))
 import GHC.Unit.Home.Graph (HomeUnitEnv (..), unitEnv_lookup_maybe)
 import GHC.Unit.Home.ModInfo (HomeModInfo (..), HomeModLinkable (..))
@@ -118,6 +119,12 @@ lazyLoadByteCode logger stateVar hsc_env hmi = do
           new = hmi {hm_iface, hm_linkable = hmi.hm_linkable {homeMod_bytecode = Just bytecode}}
           unit = moduleUnitId (mi_module hm_iface)
       traverse_ (insertIntoHpt new) (unitEnv_lookup_maybe unit state.make.hug)
+      -- The linker looks the module up in the session's home unit graph. The
+      -- HPT of the module's unit there is not the state's when another session
+      -- replaced the unit in the state after this one was restored, e.g. a
+      -- metadata step of that unit running next to this compile.
+      traverse_ (insertIntoHpt new)
+        (unitEnv_lookup_maybe unit hsc_env.hsc_unit_env.ue_home_unit_graph)
       pure (state, bytecode)
 
     insertIntoHpt new hue = addHomeModInfoToHpt new (homeUnitEnv_hpt hue)
