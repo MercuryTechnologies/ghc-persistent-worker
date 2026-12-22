@@ -138,20 +138,10 @@ haskell_binary(
     allow_worker = False,
 )
 
-genrule(
-    name = "ghc-worker-test_sh",
-    srcs = [
-        "run.sh.tpl",
-    ],
-    out = "ghc-worker-test.sh",
-    bash = """
-sed -e 's|%exe%|$(exe_target :ghc-worker-test)|g' run.sh.tpl > $OUT
-chmod +x $OUT
-    """,
-)
-
-
+# The executable is an argument, not a path written into the script, so
+# that it is an input of the test and is there when the test runs remotely.
 sh_test(
     name = "test_ghc-worker-test",
-    test = ":ghc-worker-test_sh",
+    test = "run-test.sh",
+    args = ["$(exe_target :ghc-worker-test)"],
 )
